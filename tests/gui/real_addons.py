@@ -1,7 +1,8 @@
 """実物のアドオンでの確認。WSL_REAL=1 で実行する。引数は v34 / v6。
 
 v34: 単独時のキーの動作を記録 → 往復 (Edit Mode、再生中、レイヤーのあるコンポ) → 同じ動作かを比べる。
-v6 : 単独のプロセスでの有効化時間 (引数 2 つ目に maya / nemo)。
+v6 : 単独のプロセスでの初回の有効化時間 (引数 2 つ目に maya / nemo)。
+solo: Nemo 単独で、無効化→有効化の前後の例外を記録する。
 """
 import os
 import sys
@@ -201,11 +202,8 @@ def v34():
 def v6():
     mod = {"maya": MAYA, "nemo": NEMO}[h.args()[1]]
     first = enable(mod, default_set=True)
-    yield 2.0
-    disable(mod)
     yield 1.0
-    second = enable(mod)
-    h.log(f"{h.args()[1]}: 初回 {first:.2f}s 2 回目 {second:.2f}s")
+    h.log(f"{h.args()[1]}: 初回の有効化 {first:.2f}s")
 
 
 def nemo_solo():

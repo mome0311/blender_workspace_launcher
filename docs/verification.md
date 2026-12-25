@@ -76,7 +76,7 @@ V2 / V3 / V5 / V7 は模擬アドオン (`tests/fixtures/addons/`) で確認し�
 
 1. **見た目の混入**: 往復後の Maya の画面は、Nemo のテーマが残り Tool Box の表示が変わります (設計書 1 章の衝突 3。M1 の `appearance.py` の対象)。
 2. **画面の重複**: `Motion` を表示中に `allset.switch_mode(mode='MAYA')` を呼ぶと `Maya-style.001` が増えました。割当済みの画面がある場合は、`enter_operator` を呼ばずに表示する必要があります (5 章の手順 8 のとおり)。
-3. **Nemo の例外**: `'Window' object has no attribute 'global_areas'` (Blender 5.2.6)。Nemo 単独の初回でも出ます (`docking.py`)。無効化→有効化の後は別の経路 (`zones.py` → `largeurs.py`) で毎回出て、列幅の調整が中断されます。画面上の崩れは確認していません (`real_addons.py solo`)。
+3. **Nemo の例外**: `'Window' object has no attribute 'global_areas'` (Blender 5.2.6)。Nemo 単独の初回でも出ます (`docking.py`)。無効化→有効化の後は別の経路 (`zones.py` → `largeurs.py`) で毎回出て、列幅の調整が中断されます。画面上の崩れは確認していません (`real_addons.py solo`)。原因は `Window.global_areas` が Blender 5.3 で追加された API で 5.2.6 にないことです (`docking.py:316`、`largeurs.py:82`。レビュー側で確認)。
 4. `nemo_kit.start('INVOKE_DEFAULT')` は確認ダイアログを出します。試験では `EXEC_DEFAULT` を使いました。
 
 ### V6 (`real_addons.py v6`、各 3 回)

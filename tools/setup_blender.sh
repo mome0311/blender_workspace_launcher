@@ -1,5 +1,5 @@
 #!/usr/bin/env bash
-# Blender 5.2 LTS 本体と bpy (5.2 / 5.3) を .tools/ に用意する。取得物は SHA-256 で確認する。
+# Blender 5.2 LTS / 5.3 本体と bpy (5.2 / 5.3) を .tools/ に用意する。取得物は SHA-256 で確認する。
 set -euo pipefail
 ROOT="$(cd "$(dirname "$0")/.." && pwd)"
 TOOLS="${WSL_TOOLS_DIR:-$ROOT/.tools}"
@@ -12,15 +12,18 @@ fetch() { # url sha256 出力先
   fi
 }
 
-# Blender 本体
-NAME=blender-5.2.6-linux-x64
-fetch "https://download.blender.org/release/Blender5.2/$NAME.tar.xz" \
-  cb46b4a3f2cb033e4a1813d024ca5b184bd8738194e5aca8e6d313cd8a4cde4e "$TOOLS/dl/$NAME.tar.xz"
-if [ ! -x "$TOOLS/blender/blender" ]; then
-  rm -rf "$TOOLS/blender" "$TOOLS/$NAME"
-  tar -xf "$TOOLS/dl/$NAME.tar.xz" -C "$TOOLS"
-  mv "$TOOLS/$NAME" "$TOOLS/blender"
-fi
+# Blender 本体 (.tools/blender = 5.2、.tools/blender-5.3 = 5.3)
+app() { # series version sha256 展開先
+  local name="blender-$2-linux-x64"
+  fetch "https://download.blender.org/release/Blender$1/$name.tar.xz" "$3" "$TOOLS/dl/$name.tar.xz"
+  if [ ! -x "$TOOLS/$4/blender" ]; then
+    rm -rf "${TOOLS:?}/$4" "$TOOLS/$name"
+    tar -xf "$TOOLS/dl/$name.tar.xz" -C "$TOOLS"
+    mv "$TOOLS/$name" "$TOOLS/$4"
+  fi
+}
+app 5.2 5.2.6 cb46b4a3f2cb033e4a1813d024ca5b184bd8738194e5aca8e6d313cd8a4cde4e blender
+app 5.3 5.3.1 32949925325bb85ee4273ea4c05841aa7abad81c5549c1543409f6824bc182fe blender-5.3
 
 # bpy (L2 用)。Python 3.13 が必要
 venv() { # version url sha256
@@ -37,5 +40,5 @@ venv 5.3.1 "$P/7a/ab/b8de75a117ccd13cb5affb61276cbd9bb80bc7009bec7d30ea810f2bc34
 
 command -v xvfb-run >/dev/null || { echo "xvfb-run がありません (apt-get install xvfb)" >&2; exit 1; }
 python3 -c 'import PIL' 2>/dev/null || { echo "Pillow がありません (pip install pillow)" >&2; exit 1; }
-"$TOOLS/blender/blender" --version | head -1
+for d in blender blender-5.3; do "$TOOLS/$d/blender" --version | head -1; done
 for v in 5.2.6 5.3.1; do "$TOOLS/bpy-$v/bin/python" -c 'import bpy; print("bpy", bpy.app.version_string)'; done
