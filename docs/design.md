@@ -9,7 +9,7 @@ UI ラベルは英語版 Blender の表記に合わせ、ツールチップと�
 ## 1. 調査結果
 
 対象は Maya Workflow Kit 0.34.0（`45ed7f2`、モジュール名 `allset`、以下 Maya）と Nemo Kit 0.8.2（`e04cbe1`、`nemo_kit`、以下 Nemo）です。
-**[実測]** は `bpy` 5.2.6（GUI なし）で両方を有効化して確認した値、**[コード]** はソースを読んだだけの項目です。
+**[実測]** は `bpy` 5.2.6（GUI なし）、**[GUI 実測]** は Blender 5.2.6 本体 + Xvfb で両方を有効化して確認した結果、**[コード]** はソースを読んだだけの項目です。
 
 | 対象 | Maya | Nemo |
 |---|---|---|
@@ -24,11 +24,12 @@ UI ラベルは英語版 Blender の表記に合わせ、ツールチップと�
 
 ### 衝突箇所
 
-1. **キー**: 同じキーマップ内で完全に同じキーが 188 組ある **[実測]**。勝つのは後から登録した側なので、有効化の順で結果が変わる。GUI ではさらに Maya が前へ並べ直すため、Nemo のコンポ内のキーを Maya が奪う見込み（V1 で確認）。
+1. **キー**: 同じキーマップ内で完全に同じキーが 188 組ある **[実測]**。勝つのは後から登録した側だが、Maya が自分のキーを前へ並べ直すため、Nemo を後から有効にしても Maya が勝つ。Nemo のコンポ内で W は Nemo の回転ではなく Maya の移動になり、G（ペン）は動かなかった **[GUI 実測]**。
 2. **トップバーとヘッダー**: コンポ内では Nemo の置換が勝ち、Maya のメニューも Maya / Blender 切替も消える。
-3. **テーマ / フォント**: Nemo の見た目が Maya のワークスペースにも及び、Nemo を切っても残る。
+3. **テーマ / フォント**: Nemo の見た目が Maya のワークスペースにも及び、Nemo を切っても残る。色だけでなく、Region Overlap などの変更で Maya の Tool Box 列が細くなる / 二重に出る。Nemo の見た目を使わない条件では崩れなかった **[GUI 実測]**。
 4. **起動ファイル**: Nemo の選択次第で、いつもの起動画面が置き換わる。
 5. **ハンドラ**: 両方の更新処理が常時動く。実害は未確認。
+6. **常駐モーダル**: Maya は Maya レイアウト中、3 つのモーダル operator を常駐させる。無効化すると `window.modal_operators` に `None` が残り、次の入力イベントまで消えない。その間 Nemo の監視処理が `AttributeError` を出す（Nemo 側で捕捉され、0.5 秒後に再試行される）**[GUI 実測]**。
 
 ### 設計の決め手になった実測
 
@@ -37,6 +38,8 @@ UI ラベルは英語版 Blender の表記に合わせ、ツールチップと�
 - 有効化は Maya 約 0.2〜0.3 秒、Nemo 約 0.15 秒、無効化は各 0.03 秒（GUI なし）。
 - 無効化後のハンドラ数、キー数、描画の置換数は毎回導入前の値に戻る。空のキーマップの入れ物は残るが、増え続けない。
 - アドオンの設定と、シーンに保存したアドオンのプロパティは残る。
+- GUI でも 20 往復してクラッシュなし。2 回目以降の Maya → Nemo は約 0.2 秒、初回の有効化は 3.5〜4.5 秒（複数同時実行での値）。往復後の Nemo の W / G は Nemo 単独時と同じ動作 **[GUI 実測]**。
+- `sys.modules` を消して読み直す方法は不要（消さなくても正常に戻り、消すと約 0.6 秒に延びる）。
 
 ## 2. 方針
 
@@ -67,7 +70,7 @@ workspace_launcher/
   model.py                Profile の計算（bpy を import しない）
   engine.py               切替の状態機械。有効化 / 無効化を呼ぶ唯一の場所
   footprint.py            状態の採取と差分
-  appearance.py           テーマ / Preferences の退避と適用（M3）
+  appearance.py           テーマ / Preferences の退避と適用
   startup_file.py         startup.blend の世代保存（M3）
   watch.py                ワークスペースとアドオン一覧の監視タイマー
   known.py                既知アドオンの初期値（データのみ）
@@ -82,13 +85,13 @@ tests/{unit,headless,gui,fixtures}/   tools/{setup_blender.sh,fetch_addons.sh}
 
 要求は必ずキューに積み、タイマーから実行します。オペレーター、描画、msgbus の中では実行しません。
 
-1. **待機条件**: モーダル操作中（いずれかの `window.modal_operators` が空でない）、`is_job_running('RENDER')`、Bake 中なら 0.2 秒ごとに再試行。5 秒で中止し "Finish the current operation first" と報告。常駐モーダルを持つアドオンに備え、Managed 側のモーダルは待たない（所有者は operator クラスの `__module__` で判定）。
+1. **待機条件**: モーダル操作中（いずれかの `window.modal_operators` が空でない）、`is_job_running('RENDER')`、Bake 中なら 0.2 秒ごとに再試行。5 秒で中止し "Finish the current operation first" と報告。Maya の常駐モーダルは消えないため、Managed のアドオンが所有するモーダルと `None` は待たない（所有者は operator クラスの `__module__` で判定）。
 2. 再生中なら停止。
-3. 現プロファイルの見た目を退避（M3）。
+3. 現プロファイルの見た目を退避（8 章）。
 4. 外すアドオンを有効化と逆順に `disable(default_set=False)`。
-5. `footprint` を採って Blender プロファイルの基準と比べ、残留を調べる（6 章）。
+5. 見た目を基準へ戻し、`footprint` を採って Blender プロファイルの基準と比べ、残留を調べる（6 章）。`modal_operators` に `None` が残っていれば、消えるまで最大 1 秒待ってから次へ進む（消えなくても続行する）。
 6. 入れるアドオンを一覧順に `enable(default_set=False, handle_error=…)`。両方のプロファイルに入るアドオンは触らない。
-7. 新しい見た目を適用（M3）、`active_profile` を更新、全エリアを再描画。
+7. 新しい見た目を適用（8 章）、`active_profile` を更新、全エリアを再描画。
 8. 対象ワークスペースを表示。割当済みのものがあればそれ、なければ `enter_operator` を 1 回だけ実行。ワークスペースのタブから来た切替では何もしない。
 
 **失敗時**: 6 で失敗したら、今回入れたものを逆順に外して Blender プロファイルへ戻し、エラーを `last_error` と UI に出す。例外でタイマーを止めない。
@@ -116,7 +119,9 @@ tests/{unit,headless,gui,fixtures}/   tools/{setup_blender.sh,fetch_addons.sh}
 - 切替後に**新しく増えた**ワークスペースには、その時のプロファイルを自動で割り当てる。`load_post` 直後に見つかったものは増えた扱いにしない。"Maya-style" も "Motion" もこれで追従する。
 - "Auto Switch with Workspace"（既定 ON）で止められる。
 
-## 8. 見た目と起動ファイル（M3）
+## 8. 見た目と起動ファイル
+
+見た目の退避は画面崩れの防止に必須なので M1、起動ファイルと UI は M3 で実装します。
 
 - 初回有効化時のテーマと UI 設定を基準とし、各プロファイルは基準との差分だけを持つ。
 - 毎回退避する対象: テーマ全体と、`view.font_path_ui`、`view.font_path_ui_mono`、`view.border_width`、`view.show_splash`、`view.language`、`view.use_translate_*`、`system.use_region_overlap`。
@@ -161,18 +166,23 @@ Nemo のように有効化だけでは何も変えず、ボタンを押して初
 
 - `bpy` では標準キーマップが読み込まれない（12 件のみ **[実測]**）ため、**キーの確認は L3 が必須**です。
 - 実物のアドオンは `fetch_addons.sh` で上記コミットに固定して取得し、リポジトリには入れません。`BLENDER_USER_RESOURCES` は毎回空の一時フォルダーにします。
-- L3 には `download.blender.org` への接続許可が必要です。Windows / macOS、GPU 描画、実際のペンやマウスの感触はクラウドでは確認できません。
+- L3 には `download.blender.org` への接続許可が必要です。環境 `blender_workspace_launcher` で許可済みです。
+- 起動は `xvfb-run -s "-screen 0 1600x900x24" blender --gpu-backend opengl --enable-event-simulate`（`LIBGL_ALWAYS_SOFTWARE=1`）。この構成で動作を確認済みです。
+- 画像は X 側から撮ります（Pillow の `ImageGrab`）。`bpy.ops.screen.screenshot` は真っ黒になります。
+- Nemo のアイコンは遅れて読み込まれるので、撮影前に 15 秒待ちます。
+- Nemo のソースには JavaScript エンジンの wheel が入っておらず、式の機能は使えません。式の確認が必要ならリリース版の zip を使います。
+-Windows / macOS、GPU 描画、実際のペンやマウスの感触はクラウドでは確認できません。
 
 ### 未確認事項（M0 の L3 で確認し、結果を `docs/verification.md` に記録）
 
 | # | 確認すること | 違った場合 |
 |---|---|---|
-| V1 | 両方有効のコンポで、どちらのキーが動くか（切替なしの再現） | 1 章を訂正 |
+| V1 | **済**: Maya のキーが勝つ（1 章） | — |
 | V2 | ユーザーが変更したアドオンのキーが、無効 → 有効と再起動の後も残るか | プロファイル別にキー変更を退避する機能を M1 に追加 |
-| V3 | Maya / Nemo のワークスペース表示中に無効化して落ちないか（20 往復） | 先に中立のワークスペースへ移してから外す |
+| V3 | **一部済**: 空のコンポと Cube のシーンで 20 往復は正常。残りは Edit Mode、再生中、レイヤーのあるコンポ | 先に中立のワークスペースへ移してから外す |
 | V4 | 無効 → 有効の後、Nemo のコンポと Maya の画面が `load_post` なしで正常に動くか | 開いているファイルの再読込を案内 |
 | V5 | ステータスバーの追記とショートカットが両プロファイルで使えるか | 置き場所を変更 |
-| V6 | GUI での切替時間（目標 1 秒以内）と起動時の余分な時間 | 進捗表示を追加 |
+| V6 | **一部済**: 2 回目以降は約 0.2 秒。残りは単独実行での初回と起動時の余分な時間 | 進捗表示を追加 |
 
 ## 12. 段階
 
