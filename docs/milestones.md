@@ -43,6 +43,7 @@
 - 初回に Maya を選んだ後、Maya の Welcome が出ても操作不能にならない
 - Splash を開いたまま実物の Maya / Nemo を選んでも正常に切り替わる。初回の Quick Setup が出る環境と、Preferences から本拡張を有効にした直後でも選択画面を操作できる
 - 選択画面の前後で startup.blend のハッシュが変わらない
+- M1-r1 / M1-r2 の P3 を直す。レンダー中の切替要求は、アドオンを変えずに 5 秒で中止する
 - 両プロファイルと Blender の画像を `docs/verification/` に置く
 
 ## M3 基準の見た目の UI と起動ファイル

@@ -205,7 +205,7 @@ Nemo のように有効化だけでは何も変えず、ボタンを押して初
 ## 10. UI
 
 - **本拡張独自のショートカットは設けません**（ユーザーの指示）。
-- **トップバー右側とステータスバーの両方**に、現プロファイル名のメニューを置く。片方だけでは足りません（Maya と Nemo の行は **[GUI 実測、5.3.1]**、Blender の行は標準の動作からの想定）。
+- **トップバー右側とステータスバーの両方**に、現プロファイル名のメニューを置く。片方だけでは足りません（Maya と Nemo の行は **[GUI 実測、5.3.1]**、Blender の行は M1-r2 のクリック確認でステータスバーのみ実測）。
 
 | 状態 | トップバー右側 | ステータスバー | Blender のワークスペースのタブ |
 |---|---|---|---|
@@ -214,6 +214,7 @@ Nemo のように有効化だけでは何も変えず、ボタンを押して初
 | Nemo | 出ない | 出る | 出ない（Nemo 独自のタブだけ） |
 
 - トップバーの `draw` は左右の領域で 1 回ずつ呼ばれるため、`context.region.alignment == 'RIGHT'` のときだけ描く。
+- メニューにはアイコンを付け、Maya 側が右上に出す "Maya | Blender" と見分けられるようにする。
 - タブからの切替は Blender プロファイルから移るときの手段で、Maya ⇄ Nemo はメニューで切り替える。
 - 両方とも隠すアドオンに備え、Preferences の Profile 一覧からも切り替えられるようにし、"Choose Workspace…" は F3 の検索でも開けるようにする。
 - メニュー: Profile 一覧、"Choose Workspace…"、"Profile for This Workspace"、"Auto Switch with Workspace"、"Open in New Blender"（M5）、"Preferences…"。
