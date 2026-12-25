@@ -8,9 +8,9 @@
 ## M0 検証環境と事前確認
 - `tools/setup_blender.sh`（Blender 5.2 LTS 本体と `bpy`、チェックサム確認つき）、`tools/fetch_addons.sh`（コミット固定）
 - L3 の土台: Xvfb で起動、キー / タブ操作、画像保存、終了コードで成否を返す
-- design.md 11 章の 未確認の V2〜V6 を、拡張なしの小さなスクリプトで確認
+- design.md 11 章の 未確認の V2〜V7 を、拡張なしの小さなスクリプトで確認
 
-完了条件: 新しいコンテナで 2 つのスクリプトだけで環境が揃う。`docs/verification.md` に V2〜V6 の結果と画像がある。**V2〜V4 の結果で M1 の設計を確定するため、必ずここで止めてレビューを受ける。**
+完了条件: 新しいコンテナで 2 つのスクリプトだけで環境が揃う。`docs/verification.md` に V2〜V7 の結果と画像がある。**V2〜V4 の結果で M1 の設計を確定するため、必ずここで止めてレビューを受ける。**
 
 ## M1 切替エンジン
 - `model.py`、`footprint.py`、`engine.py`、`appearance.py`、Profile の保存、最小限のメニュー、起動時の整理、無効化時の復帰
@@ -23,23 +23,28 @@
 - Shared のアドオンは一度も無効化されない
 - `known.py` を空にしても通る
 
-## M2 ワークスペース連動と UI
+## M2 起動時の選択、ワークスペース連動、UI
+- `startup.py`: 選択画面、"On Startup"、初回設定（design.md 7.1）。`known.py` の初期値もここで入れる
 - `watch.py`、割当の保存、ステータスバー / トップバー / ショートカット、Preferences 画面
 
 完了条件（L3）
 - "Maya-style" と "Motion" のタブを押すと切り替わる。保存して開き直しても同じ
 - 各プロファイルで代表キー（Maya: W / E / R、Nemo: V / W / F9）が、そのアドオン単独のときと同じ operator を動かす
+- 起動 → 選択画面で Maya / Nemo / Blender を選ぶと、それぞれのプロファイルとワークスペースで始まる。Esc では Blender のまま始まる
+- "Always Start with This" の後の再起動では画面が出ず、そのプロファイルで始まる。.blend を指定した起動でも画面は出ない
+- 2 つのアドオンを入れた新規環境で本拡張を有効にすると、案内に従うだけで Maya / Nemo の Profile ができ、選択画面に進む
+- 選択画面の前後で startup.blend のハッシュが変わらない
 - 両プロファイルと Blender の画像を `docs/verification/` に置く
 
 ## M3 基準の見た目の UI と起動ファイル
-- "Set Current Look as Base"、`startup_file.py`
+- "Set Current Look as Base"、`startup_file.py`、上書き検知時に選択画面へ "Restore Startup File…" を表示
 
 完了条件: プロファイル別の見た目が再起動後も保たれる。基準を取り直せる。startup.blend の復元が動き、復元前の現物も残る
 
 ## M4 新しいアドオンの判定
-- `Analyze`、判定、Profile への追加、`known.py` の初期値
+- `Analyze`、判定、Profile への追加
 
-完了条件: 両アドオンが "Customizes Workspace" と判定される。普通のアドオン（模擬）は判定されない。2 つを入れた新規環境から、案内に従うだけで Maya / Nemo の Profile ができる
+完了条件: 両アドオンが "Customizes Workspace" と判定される。普通のアドオン（模擬）は判定されない。`known.py` にない模擬アドオンも、案内から Profile に入れて切り替えられる
 
 ## M5 分離起動と配布
 - `Open in New Blender`: `BLENDER_USER_CONFIG` を Profile 専用フォルダーにし、対象外の Managed を外した設定で別プロセスを起動。元の設定は書き換えない

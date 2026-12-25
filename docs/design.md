@@ -55,7 +55,7 @@ UI ラベルは英語版 Blender の表記に合わせ、ツールチップと�
 
 ## 3. 用語とデータ
 
-- **Profile**: `id`（不変の UUID）、`name`、`addons`（モジュール名の順序付き一覧）、`enter_operator`（任意）、`appearance`（JSON）。
+- **Profile**: `id`（不変の UUID）、`name`、`addons`（モジュール名の順序付き一覧）、`enter_operator`（任意）、`start_workspace`（任意。始めに開くワークスペース名）、`appearance`（JSON）。
 - **Managed**: いずれかの Profile に入っているアドオン。**それ以外（Shared）には一切触れない**。
 - **Blender プロファイル**: 固定。Managed を全部切った状態。削除不可で、失敗時の戻り先。
 - **Workspace の割当**: ワークスペースのカスタムプロパティ `workspace_launcher_profile` に Profile の `id` を入れる。.blend に保存される。知らない `id` は未割当として扱い、消さない。
@@ -75,6 +75,7 @@ workspace_launcher/
   watch.py                ワークスペースとアドオン一覧の監視タイマー
   known.py                既知アドオンの初期値（データのみ）
   isolated.py             別プロセス起動（M5）
+  startup.py              起動時の選択画面と初回設定（M2）
   ui.py, prefs.py
 tests/{unit,headless,gui,fixtures}/   tools/{setup_blender.sh,fetch_addons.sh}
 ```
@@ -92,12 +93,12 @@ tests/{unit,headless,gui,fixtures}/   tools/{setup_blender.sh,fetch_addons.sh}
 5. 見た目を基準へ戻し、`footprint` を採って Blender プロファイルの基準と比べ、残留を調べる（6 章）。`modal_operators` に `None` が残っていれば、消えるまで最大 1 秒待ってから次へ進む（消えなくても続行する）。
 6. 入れるアドオンを一覧順に `enable(default_set=False, handle_error=…)`。両方のプロファイルに入るアドオンは触らない。
 7. 新しい見た目を適用（8 章）、`active_profile` を更新、全エリアを再描画。
-8. 対象ワークスペースを表示。割当済みのものがあればそれ、なければ `enter_operator` を 1 回だけ実行。ワークスペースのタブから来た切替では何もしない。
+8. 対象ワークスペースを表示。`start_workspace` があればそれ、次に割当済みのもの、なければ `enter_operator` を 1 回だけ実行。ワークスペースのタブから来た切替では何もしない。
 
 **失敗時**: 6 で失敗したら、今回入れたものを逆順に外して Blender プロファイルへ戻し、エラーを `last_error` と UI に出す。例外でタイマーを止めない。
 **再入**: 実行中の要求は最後の 1 件だけ残す。
 
-**起動時**: Blender は Preferences にある全アドオンを先に有効化します。本拡張は最初のタイマーで `active_profile` 以外を外します。
+**起動時**: Blender は Preferences にある全アドオンを先に有効化します。本拡張は最初のタイマーで Managed を整理します。どのプロファイルにするかは 7.1 で決めます。
 **ファイルを開いたとき**: `load_post`（persistent）から、表示中のワークスペースの割当に合わせます。
 **本拡張を無効化したとき**: Preferences に載っている Managed を有効に戻します。`unregister` 内で直接行わず、本拡張のモジュールに依存しない 1 回限りのタイマーで行います。Blender 終了時に再有効化が走らないためです。
 **Preferences との関係**: `default_set=False` なので Add-ons のチェックは入ったままです。ユーザーがチェックを外したアドオンは勝手に有効化せず、"Not enabled in Preferences" と表示します。
@@ -118,6 +119,36 @@ tests/{unit,headless,gui,fixtures}/   tools/{setup_blender.sh,fetch_addons.sh}
 - 未割当のワークスペースでは現プロファイルを維持する。
 - 切替後に**新しく増えた**ワークスペースには、その時のプロファイルを自動で割り当てる。`load_post` 直後に見つかったものは増えた扱いにしない。"Maya-style" も "Motion" もこれで追従する。
 - "Auto Switch with Workspace"（既定 ON）で止められる。
+
+### 7.1 起動時の選択画面（startup、M2）
+
+Blender の起動時と、本拡張を初めて有効にした直後に、"Choose Workspace" ダイアログで作業を始めるプロファイルを選べるようにします。
+
+**画面**: プロファイルを縦に並べ（Maya / Nemo / Blender …）、前回使ったものを選択済みにする。各行に `start_workspace` を選ぶ欄を置く（空なら 5 章の手順 8 の順）。下に "Always Start with This" のチェックと "Start" ボタン。
+
+**動作の決め方**: Preferences の "On Startup" で選ぶ。
+
+| 値 | 動作 |
+|---|---|
+| Ask（既定） | 毎回、選択画面を出す |
+| Last Used | 前回のプロファイルで始める |
+| （プロファイル名） | 常にそのプロファイルで始める。"Always Start with This" はこの値を書き換える |
+
+**手順**
+1. 最初のタイマーで Managed を全部外し、Blender プロファイルにする。選ばれる前に余計なアドオンを入れ直さないためです。
+2. Ask なら選択画面を出し、"Start" で通常の切替（5 章）を要求する。Esc などで閉じたら Blender プロファイルのまま始め、設定は変えない。
+3. "On Startup" のプロファイルが見つからない場合は Ask と同じ扱いにする。
+
+**出さない場合**: background 実行、.blend を指定した起動（ワークスペースの割当に従い、未割当なら前回のプロファイル）、分離起動（指定のプロファイル）、File > New や Open（現プロファイルを維持）。メニューの "Choose Workspace…" からはいつでも開けます。
+
+**初回設定**: Profile が 1 つもなければ、有効なアドオンのうち `known.py` にあるものから Profile の案を示し、確認後に作ってから選択画面へ進む。該当がなければ Preferences への案内だけを出す。
+
+**起動ファイルとの関係**
+- 選択画面は `startup.blend` を**書き換えません**。Blender がいつもの起動ファイルを開いた後で切り替えます。
+- そのため Nemo の「Always start this way」は不要です。README でも、チェックを入れないよう案内します。
+- すでに上書きされている場合は、Maya や Blender を選んでも Nemo のコンポのシーンから始まります。M3 で上書きを検知したら、選択画面に "Restore Startup File…" を出します。
+
+**Blender の Splash**: 選択画面と重なる可能性があるため V7 で確認します。両立しない場合は、Splash のメニュー（`WM_MT_splash`）に同じ選択肢を追記し、Splash が無効のときだけダイアログを出します。Splash の設定は変えません。
 
 ## 8. 見た目と起動ファイル
 
@@ -152,8 +183,8 @@ Nemo のように有効化だけでは何も変えず、ボタンを押して初
 
 - **ステータスバーとトップバー右側**に現プロファイル名のメニュー。Nemo はトップバーの追記を隠すため、ステータスバーが主です。
 - **Ctrl+Alt+Shift+W** で同じメニュー（Window キーマップ）。両アドオンとも専用には使っていません。Maya の Hypergraph 用の汎用受け口とは V5 で確認します。
-- メニュー: Profile 一覧、"Profile for This Workspace"、"Auto Switch with Workspace"、"Open in New Blender"（M5）、"Preferences…"。
-- Preferences: Profile の一覧（追加 / 削除 / 並べ替え）、アドオンの割当、"Analyze"、"Base Look"、"Startup File"、最後のエラー。
+- メニュー: Profile 一覧、"Choose Workspace…"、"Profile for This Workspace"、"Auto Switch with Workspace"、"Open in New Blender"（M5）、"Preferences…"。
+- Preferences: "On Startup"、Profile の一覧（追加 / 削除 / 並べ替え）、アドオンの割当、"Analyze"、"Base Look"、"Startup File"、最後のエラー。
 - 他アドオンの `draw` を包んで自分を表示させることはしません。包むと Nemo の復元処理が働かなくなるためです。
 
 ## 11. 動作確認
@@ -183,6 +214,7 @@ Nemo のように有効化だけでは何も変えず、ボタンを押して初
 | V4 | 無効 → 有効の後、Nemo のコンポと Maya の画面が `load_post` なしで正常に動くか | 開いているファイルの再読込を案内 |
 | V5 | ステータスバーの追記とショートカットが両プロファイルで使えるか | 置き場所を変更 |
 | V6 | **一部済**: 2 回目以降は約 0.2 秒。残りは単独実行での初回と起動時の余分な時間 | 進捗表示を追加 |
+| V7 | 起動直後のタイマーからダイアログを出せるか。Splash が有効 / 無効の両方で、選択と Esc が効くか | Splash のメニューへ追記する案に変更（7.1） |
 
 ## 12. 段階
 
