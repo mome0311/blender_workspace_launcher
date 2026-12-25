@@ -210,6 +210,8 @@ Blender 5.2.6 LTS と 5.3.1、実物の Maya / Nemo (固定コミット)、Xvfb 
 
 画像: `docs/verification/m2_*.png` (初回設定、選択画面、Maya、Nemo、メニュー、Preferences)。
 
+M2 でメニューの項目とアイコンが増えたため、`m1_setup.py` の座標は `nemo=1568,12,1415,147 maya=1448,886,1290,862 blender=1564,888,1415,821` になりました。
+
 ### M1 の P3
 
 - 切替中の想定外の例外は Blender プロファイルに確定させる (L2)
