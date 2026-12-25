@@ -15,7 +15,8 @@
 ## M1 切替エンジン
 - `model.py`、`footprint.py`、`engine.py`、`appearance.py`、`keymap_edits.py`、Profile の保存、最小限のメニュー、起動時の整理、無効化時の復帰
 
-完了条件（L2、5.2 と 5.3）
+完了条件（L2 と L3、どちらも 5.2 と 5.3。5.3 の本体を `setup_blender.sh` に追加する）
+- Maya-style と Motion がある状態で往復しても、ワークスペースが増えない
 - Maya ⇄ Nemo ⇄ Blender を 10 往復し、残留 0、ハンドラとキーの数が増えない
 - 両アドオンの設定とシーンのプロパティが残る
 - キー変更（変更 / 無効化 / 追加 / 削除）が、10 往復、無効のままの Preferences 保存、2 回の再起動の後も残る。Maya、Nemo、模擬の 3 つと、標準 operator に付けたキーで確認（L3。`v2_keymap.py` の 1〜3 を通す）
@@ -34,6 +35,7 @@
 - 起動 → 選択画面で Maya / Nemo / Blender を選ぶと、それぞれのプロファイルとワークスペースで始まる。Esc では Blender のまま始まる
 - "Always Start with This" の後の再起動では画面が出ず、そのプロファイルで始まる。.blend を指定した起動でも画面は出ない
 - 2 つのアドオンを入れた新規環境で本拡張を有効にすると、案内に従うだけで Maya / Nemo の Profile ができ、選択画面に進む
+- 初回に Maya を選んだ後、Maya の Welcome が出ても操作不能にならない
 - Splash を開いたまま実物の Maya / Nemo を選んでも正常に切り替わる。初回の Quick Setup が出る環境と、Preferences から本拡張を有効にした直後でも選択画面を操作できる
 - 選択画面の前後で startup.blend のハッシュが変わらない
 - 両プロファイルと Blender の画像を `docs/verification/` に置く
