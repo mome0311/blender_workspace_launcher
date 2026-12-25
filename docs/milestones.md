@@ -13,11 +13,12 @@
 完了条件: 新しいコンテナで 2 つのスクリプトだけで環境が揃う。`docs/verification.md` に V2〜V7 の結果と画像がある。**V2〜V4 の結果で M1 の設計を確定するため、必ずここで止めてレビューを受ける。**
 
 ## M1 切替エンジン
-- `model.py`、`footprint.py`、`engine.py`、`appearance.py`、Profile の保存、最小限のメニュー、起動時の整理、無効化時の復帰
+- `model.py`、`footprint.py`、`engine.py`、`appearance.py`、`keymap_edits.py`、Profile の保存、最小限のメニュー、起動時の整理、無効化時の復帰
 
 完了条件（L2、5.2 と 5.3）
 - Maya ⇄ Nemo ⇄ Blender を 10 往復し、残留 0、ハンドラとキーの数が増えない
 - 両アドオンの設定とシーンのプロパティが残る
+- キー変更（変更 / 無効化 / 追加 / 削除）が、10 往復、無効のままの Preferences 保存、2 回の再起動の後も残る。Maya、Nemo、模擬の 3 つと、標準 operator に付けたキーで確認（L3。`v2_keymap.py` の 1〜3 を通す）
 - 模擬アドオン: register の例外で Blender プロファイルへ戻る。片付け漏れを検出する
 - Nemo の見た目を適用 → Maya で元のテーマ / フォント / Region Overlap に戻り、Nemo へ戻ると Nemo の見た目になる（L3 で Maya の Tool Box 列が崩れないことも画像で確認）
 - Shared のアドオンは一度も無効化されない

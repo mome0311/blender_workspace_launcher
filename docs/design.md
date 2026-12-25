@@ -56,6 +56,7 @@ UI ラベルは英語版 Blender の表記に合わせ、ツールチップと�
 ## 3. 用語とデータ
 
 - **Profile**: `id`（不変の UUID）、`name`、`addons`（モジュール名の順序付き一覧）、`enter_operator`（任意）、`start_workspace`（任意。始めに開くワークスペース名）、`appearance`（JSON）。
+- **Keymap edits**: アドオンのモジュール名ごとのキー変更（JSON）。Profile ではなくアドオン単位で持つ（複数の Profile に入る場合があるため）。
 - **Managed**: いずれかの Profile に入っているアドオン。**それ以外（Shared）には一切触れない**。
 - **Blender プロファイル**: 固定。Managed を全部切った状態。削除不可で、失敗時の戻り先。
 - **Workspace の割当**: ワークスペースのカスタムプロパティ `workspace_launcher_profile` に Profile の `id` を入れる。.blend に保存される。知らない `id` は未割当として扱い、消さない。
@@ -71,6 +72,7 @@ workspace_launcher/
   engine.py               切替の状態機械。有効化 / 無効化を呼ぶ唯一の場所
   footprint.py            状態の採取と差分
   appearance.py           テーマ / Preferences の退避と適用
+  keymap_edits.py         ユーザーのキー変更の退避と適用
   startup_file.py         startup.blend の世代保存（M3）
   watch.py                ワークスペースとアドオン一覧の監視タイマー
   known.py                既知アドオンの初期値（データのみ）
@@ -88,11 +90,11 @@ tests/{unit,headless,gui,fixtures}/   tools/{setup_blender.sh,fetch_addons.sh}
 
 1. **待機条件**: モーダル操作中（いずれかの `window.modal_operators` が空でない）、`is_job_running('RENDER')`、Bake 中なら 0.2 秒ごとに再試行。5 秒で中止し "Finish the current operation first" と報告。Maya の常駐モーダルは消えないため、Managed のアドオンが所有するモーダルと `None` は待たない（所有者は operator クラスの `__module__` で判定）。
 2. 再生中なら停止。
-3. 現プロファイルの見た目を退避（8 章）。
+3. 現プロファイルの見た目（8 章）と、外すアドオンのキー変更（7.2）を退避。
 4. 外すアドオンを有効化と逆順に `disable(default_set=False)`。
 5. 見た目を基準へ戻し、`footprint` を採って Blender プロファイルの基準と比べ、残留を調べる（6 章）。`modal_operators` に `None` が残っていれば、消えるまで最大 1 秒待ってから次へ進む（消えなくても続行する）。
 6. 入れるアドオンを一覧順に `enable(default_set=False, handle_error=…)`。両方のプロファイルに入るアドオンは触らない。
-7. 新しい見た目を適用（8 章）、`active_profile` を更新、全エリアを再描画。
+7. 入れたアドオンのキー変更を適用し直し（7.2）、新しい見た目を適用（8 章）、`active_profile` を更新、再描画。`screen.areas` の `tag_redraw` はトップバーに届かないため、`preferences.view.ui_scale` に同じ値を代入して全体を更新し、`is_dirty` は元の値に戻す **[GUI 実測]**。
 8. 対象ワークスペースを表示。`start_workspace` があればそれ、次に割当済みのもの、なければ `enter_operator` を 1 回だけ実行。ワークスペースのタブから来た切替では何もしない。
 
 **失敗時**: 6 で失敗したら、今回入れたものを逆順に外して Blender プロファイルへ戻し、エラーを `last_error` と UI に出す。例外でタイマーを止めない。
@@ -149,6 +151,25 @@ Blender の起動時と、本拡張を初めて有効にした直後に、"Choos
 - すでに上書きされている場合は、Maya や Blender を選んでも Nemo のコンポのシーンから始まります。M3 で上書きを検知したら、選択画面に "Restore Startup File…" を出します。
 
 **Blender の Splash**: 選択画面と重なる可能性があるため V7 で確認します。両立しない場合は、Splash のメニュー（`WM_MT_splash`）に同じ選択肢を追記し、Splash が無効のときだけダイアログを出します。Splash の設定は変えません。
+
+### 7.2 ユーザーのキー変更（keymap_edits、M1）
+
+アドオンを無効化して有効に戻すと、ユーザーが変えたキーは初期値に戻り、追加したキーは引数が空になります。Preferences を保存すると確定して失われます **[GUI 実測]**。そのため本拡張が退避と復元を行います。
+
+**退避**（`disable` の直前、`keyconfigs.update()` の後）
+- `keyconfigs.user` のうち `is_user_modified` のキーマップだけを見る。
+- 追加: 対象アドオンの operator を呼ぶ `is_user_defined` の項目。
+- 変更 / 無効化 / 削除: `keyconfigs.addon` の各項目について `user_km.keymap_items.find_match(addon_km, item)` で対応を取り、内容が違えば変更、対応がなければ削除とする。
+- 記録するのはキーマップ名、`space_type`、`region_type`、変更前後の `idname`、`active`、イベント一式、設定済みの引数。並び順の番号は使わない。
+
+**適用**（`enable` の後、`keyconfigs.update()` の後）
+- 変更前の内容と一致する項目に適用する。すでに変更後の内容なら何もしない（Maya は独自にキー変更を戻すため）。
+- 追加した項目は、引数が空になった残骸を消してから作り直す。
+- 一致する項目がなければ（アドオンの更新など）適用せず、記録は残して "Keymap edits not applied" と表示する。
+
+**所有者の判定**: アドオンの operator なら `__module__`。アドオンが標準 operator に付けたキーは、`enable` 前後の差分で得た一覧（6 章）で判定する。
+
+**起動時**: 保存時に有効だったプロファイルは Blender 側の内容が正しいので、整理で外す前に退避し直す。それ以外は保存済みの記録を使い、上書きしない。
 
 ## 8. 見た目と起動ファイル
 
@@ -209,10 +230,10 @@ Nemo のように有効化だけでは何も変えず、ボタンを押して初
 | # | 確認すること | 違った場合 |
 |---|---|---|
 | V1 | **済**: Maya のキーが勝つ（1 章） | — |
-| V2 | ユーザーが変更したアドオンのキーが、無効 → 有効と再起動の後も残るか | プロファイル別にキー変更を退避する機能を M1 に追加 |
+| V2 | **済**: 消える。退避と復元で保てることを Nemo で確認（7.2） | — |
 | V3 | **一部済**: 空のコンポと Cube のシーンで 20 往復は正常。残りは Edit Mode、再生中、レイヤーのあるコンポ | 先に中立のワークスペースへ移してから外す |
 | V4 | 無効 → 有効の後、Nemo のコンポと Maya の画面が `load_post` なしで正常に動くか | 開いているファイルの再読込を案内 |
-| V5 | ステータスバーの追記とショートカットが両プロファイルで使えるか | 置き場所を変更 |
+| V5 | **済（模擬）**: 両方の状態でメニューとショートカットが使える。実物は M2 で確認 | — |
 | V6 | **一部済**: 2 回目以降は約 0.2 秒。残りは単独実行での初回と起動時の余分な時間 | 進捗表示を追加 |
 | V7 | 起動直後のタイマーからダイアログを出せるか。Splash が有効 / 無効の両方で、選択と Esc が効くか | Splash のメニューへ追記する案に変更（7.1） |
 
