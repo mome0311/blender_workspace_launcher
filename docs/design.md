@@ -171,7 +171,7 @@ Nemo のように有効化だけでは何も変えず、ボタンを押して初
 - 画像は X 側から撮ります（Pillow の `ImageGrab`）。`bpy.ops.screen.screenshot` は真っ黒になります。
 - Nemo のアイコンは遅れて読み込まれるので、撮影前に 15 秒待ちます。
 - Nemo のソースには JavaScript エンジンの wheel が入っておらず、式の機能は使えません。式の確認が必要ならリリース版の zip を使います。
--Windows / macOS、GPU 描画、実際のペンやマウスの感触はクラウドでは確認できません。
+- Windows / macOS、GPU 描画、実際のペンやマウスの感触はクラウドでは確認できません。
 
 ### 未確認事項（M0 の L3 で確認し、結果を `docs/verification.md` に記録）
 
