@@ -39,6 +39,10 @@ def _show():
     window = bpy.context.window_manager.windows[0]
     if os.environ.get("WSL_WARP"):
         window.cursor_warp(window.width // 2, window.height // 2)
+    if os.environ.get("WSL_DISABLE_FIRST"):  # 設計 7.1 の手順 1
+        import addon_utils
+        for name in ("allset", "nemo_kit"):
+            addon_utils.disable(f"bl_ext.user_default.{name}", default_set=False)
     with bpy.context.temp_override(window=window):
         bpy.ops.wl_mock.choose("INVOKE_DEFAULT")
 

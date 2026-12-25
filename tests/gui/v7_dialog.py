@@ -17,6 +17,10 @@ def scenario():
     case = h.args()[0]
     if case.startswith("prep"):
         addon_utils.enable("wl_mock_chooser", default_set=True)
+        if os.environ.get("WSL_REAL") == "1":
+            for name in ("allset", "nemo_kit"):
+                addon_utils.enable(f"bl_ext.user_default.{name}", default_set=True)
+            yield 2.0
         bpy.context.preferences.view.show_splash = case == "prep-on"
         bpy.context.preferences.is_dirty = True
         bpy.ops.wm.save_userpref()

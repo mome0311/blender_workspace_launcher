@@ -2,18 +2,18 @@
 
 環境: クラウド (Ubuntu 24.04)、Blender 5.2.6 LTS + Xvfb + ソフトウェア描画。5.3 の L3 は未実施。
 
-**今回の確認はすべて模擬アドオン (`tests/fixtures/addons/`) によるものです。** 実物の Maya Workflow Kit / Nemo Kit は、このセッションに取得の許可がなく、使っていません。`tools/fetch_addons.sh` は実装側では未実行です。レビュー側では成功しています (M0-r1)。実物は `WSL_REAL=1` で `tests/gui/run.sh` が配置します (仮の拡張で配置と有効化を確認、実物では未確認)。
+V2 / V3 / V5 / V7 は模擬アドオン (`tests/fixtures/addons/`) で確認し、その後に V3 / V4 / V6 / V7 を実物 (Maya Workflow Kit `45ed7f2`、Nemo Kit `e04cbe1`、ユーザーの許可を得て `fetch_addons.sh` で取得) でも確認しました。
 
 ## 結果
 
 | # | 結果 | 内容 |
 |---|---|---|
 | V2 | **NG (模擬)** | 変更したキーは、切り替えで失われる。M1 に退避機能が必要 |
-| V3 | 一部 OK (模擬) | Edit Mode 中・再生中の 20 往復は正常。**レイヤーのあるコンポは未実施** |
-| V4 | 未実施 | 実物が必要 |
+| V3 | OK (実物) | レイヤーのあるコンポ、Edit Mode、再生中の往復でクラッシュなし。内容と状態は維持 |
+| V4 | OK (実物、注意点あり) | `load_post` なしで代表キーは単独時と同じ。見た目の混入と Nemo の例外あり |
 | V5 | OK (模擬) | ステータスバー追記と Ctrl+Alt+Shift+W は、両方の状態で使える。標準キーとの重複なし |
-| V6 | 未実施 | 実物が必要 |
-| V7 | OK (模擬) | 起動直後のタイマーからダイアログを出せる。表示位置の指定が必要 |
+| V6 | 計測済 (実物) | 起動の追加は約 7 秒、切り替えは 1 秒未満 |
+| V7 | OK (実物、条件あり) | 選択画面の表示前に Managed を外す必要がある |
 
 ## V2: キー設定の変更
 
@@ -61,6 +61,39 @@
 - Start の後も Splash は開いたままです ([重なった状態の画像](verification/v7_dialog_splash.png))。
 - 未確認: 実機 (Windows / macOS) の `cursor_warp`、初回起動の Quick Setup 画面との重なり、Preferences 画面から本拡張を有効にした直後の表示、Splash を開いたままの実物アドオンの切り替え。
 
+## 実物での確認
+
+`WSL_REAL=1` で実行します (`real_addons.py`、`v7_dialog.py`)。
+
+### V3 / V4 (`real_addons.py v34`)
+
+- Nemo のコンポ (`Motion` / `Comp 1`、Solid・Text・Rectangle の 3 レイヤー) を表示したまま 10 往復 (停止中 3、再生中 7)。レイヤーは残り、その後の追加もできました。
+- Maya の画面の Edit Mode で、停止中と再生中に 5 往復ずつ。モードと再生状態は維持されました。
+- 往復後の Nemo の V / W / F9 と Maya の W / E / R は、単独時と同じツールになりました (判定はアクティブツールとモーダル。F9 は結果が変わらないキーのため、弱い確認です)。
+- 画像: [往復の前後](verification/real_v34.png)、[Edit Mode](verification/real_maya_edit.png)
+
+見つかった点:
+
+1. **見た目の混入**: 往復後の Maya の画面は、Nemo のテーマが残り Tool Box の表示が変わります (設計書 1 章の衝突 3。M1 の `appearance.py` の対象)。
+2. **画面の重複**: `Motion` を表示中に `allset.switch_mode(mode='MAYA')` を呼ぶと `Maya-style.001` が増えました。割当済みの画面がある場合は、`enter_operator` を呼ばずに表示する必要があります (5 章の手順 8 のとおり)。
+3. **Nemo の例外**: `'Window' object has no attribute 'global_areas'` (Blender 5.2.6)。Nemo 単独の初回でも出ます (`docking.py`)。無効化→有効化の後は別の経路 (`zones.py` → `largeurs.py`) で毎回出て、列幅の調整が中断されます。画面上の崩れは確認していません (`real_addons.py solo`)。
+4. `nemo_kit.start('INVOKE_DEFAULT')` は確認ダイアログを出します。試験では `EXEC_DEFAULT` を使いました。
+
+### V6 (`real_addons.py v6`、各 3 回)
+
+| 項目 | Maya | Nemo |
+|---|---|---|
+| 単独の初回の有効化 | 3.3〜5.2 秒 | 3.8〜5.3 秒 |
+| 往復中の有効化 | 0.20〜0.51 秒 | 0.10〜0.25 秒 |
+
+`v6` の 2 回目は Maya が 0.01〜0.02 秒でしたが、Maya モードに入る前の値なので、往復中の値を使ってください。起動から最初の操作までは、アドオンなし約 0.9 秒、両方有効で 8.1〜8.6 秒でした (各 3 回。計測スクリプトは使い捨てで、リポジトリにはありません)。ソフトウェア描画の値で、実機とは異なります。
+
+### V7 (実物 2 つを有効にして起動)
+
+- そのまま表示すると、**Maya の初回 Welcome ダイアログが上に重なり、入力を奪います** ([画像](verification/real_v7_welcome.png))。
+- 表示の直前に Managed を無効化すると (7.1 の手順 1、`WSL_DISABLE_FIRST=1`)、Welcome は出ず、Splash の有効 / 無効の両方でクリック・Enter・Esc が効きました。
+- 未確認: Maya を選んで有効化した後に Welcome が出るか (往復の試験では出ていません)。
+
 ## 設計に反映してほしい点
 
 - **トップバーの再描画** (5 章の手順 7): `screen.areas` の `tag_redraw` はトップバーに届かず、`draw` が戻っても古い表示が残ります。`redraw_timer` でも変わりませんでした。`preferences.view.ui_scale` の再代入で更新できます (`is_dirty` は元に戻す)。
@@ -84,6 +117,19 @@ WSL_CHOOSE_DELAY=1 tests/gui/run.sh tests/gui/v7_dialog.py look    # Esc
 WSL_CHOOSE_DELAY=2 tests/gui/run.sh tests/gui/v7_dialog.py center 675,442 755,343
 WSL_WARP=1 WSL_CHOOSE_DELAY=0.1 tests/gui/run.sh tests/gui/v7_dialog.py look
 # Splash 無効は prep-off にした別の設定フォルダーで、同じ 4 行を実行する
+```
+
+実物を使う確認:
+
+```bash
+tools/fetch_addons.sh
+export WSL_REAL=1
+tests/gui/run.sh tests/gui/real_addons.py v34
+tests/gui/run.sh tests/gui/real_addons.py solo
+tests/gui/run.sh tests/gui/real_addons.py v6 maya   # nemo も同様
+export WSL_USER_RESOURCES=$(mktemp -d)
+tests/gui/run.sh tests/gui/v7_dialog.py prep-on     # prep-off は別のフォルダーで
+WSL_DISABLE_FIRST=1 WSL_WARP=1 WSL_CHOOSE_DELAY=3 tests/gui/run.sh tests/gui/v7_dialog.py center 675,442 755,343
 ```
 
 画像の出力先は `tests/gui/out/` (git 管理外) で、レビュー用の画像だけ `docs/verification/` に置いています。
