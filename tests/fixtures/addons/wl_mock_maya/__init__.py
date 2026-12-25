@@ -47,7 +47,7 @@ def register():
     kc = bpy.context.window_manager.keyconfigs.addon
     if kc:
         km = kc.keymaps.new(name="3D View", space_type="VIEW_3D")
-        for key, tag in (("F5", "one"), ("F6", "two")):
+        for key, tag in (("F5", "one"), ("F6", "two"), ("F10", "three")):
             kmi = km.keymap_items.new("wl_mock.ping", key, "PRESS", head=True)
             kmi.properties.tag = tag
             _keys.append((km, kmi))

@@ -1,0 +1,12 @@
+schema_version = "1.0.0"
+id = "workspace_launcher"
+version = "0.1.0"
+name = "Workspace Launcher"
+tagline = "Switch between workspace add-ons"
+maintainer = "mome0311"
+type = "add-on"
+blender_version_min = "5.2.0"
+license = ["SPDX:GPL-3.0-or-later"]
+
+[permissions]
+files = "Store per-profile settings and startup file backups"

@@ -133,3 +133,44 @@ WSL_DISABLE_FIRST=1 WSL_WARP=1 WSL_CHOOSE_DELAY=3 tests/gui/run.sh tests/gui/v7_
 ```
 
 画像の出力先は `tests/gui/out/` (git 管理外) で、レビュー用の画像だけ `docs/verification/` に置いています。
+
+---
+
+# M1 の確認結果 (切替エンジン)
+
+| 完了条件 | 結果 |
+|---|---|
+| Maya-style と Motion がある状態で往復してもワークスペースが増えない | OK (L3 実物、5.2 / 5.3) |
+| 10 往復で残留 0、ハンドラとキーの数が増えない | OK (L2 模擬、L3 実物。5.2 / 5.3) |
+| 両アドオンの設定とシーンのプロパティが残る | OK (L3 実物) |
+| キー変更が 10 往復、無効のままの保存、再起動 2 回の後も残る | OK (L3 模擬・実物、5.2 / 5.3)。Maya は標準 operator に付けたキーがなく、標準キーは Nemo と模擬で確認 |
+| register の例外で Blender へ戻る / 片付け漏れを検出 | OK (L2) |
+| 見た目が Maya で戻り、Nemo で再び適用される | OK (L2、L3 実物)。[画像](verification/m1_roundtrip.png) |
+| Shared は無効化されない / `known.py` が空でも通る | OK (L2) |
+
+```bash
+tests/run_l2.sh                                  # L1 + L2 (bpy 5.2.6 / 5.3.1)
+export WSL_USER_RESOURCES=$(mktemp -d)           # v2_keymap は同じ設定で 1 → 2 → 3
+tests/gui/run.sh tests/gui/v2_keymap.py 1        # WSL_REAL=1 で実物
+unset WSL_USER_RESOURCES
+WSL_REAL=1 WSL_TIMEOUT=600 tests/gui/run.sh tests/gui/m1_roundtrip.py
+tests/gui/run.sh tests/gui/m1_load.py
+BLENDER=$PWD/.tools/blender-5.3/blender tests/gui/run.sh ...   # 5.3 本体
+```
+
+## 実装中に分かったこと
+
+1. **クラッシュ**: 登録解除済み operator を指すキー項目の `properties` を読むと、Blender 5.2.6 が落ちます。`keymap_edits.spec` は登録されている operator だけ読みます。
+2. **起動時の整理**: 全部読み込まれた状態で Maya だけを外すと、実物の Nemo の解除が後で失敗します (`Unable to remove ... AK_T_puppet`、再有効化も失敗)。起動時は読み込みと逆順に全部外してから、対象を入れ直します。両方のプロファイルに入るアドオンを残す場合は、同じ問題が起こる可能性があります (未確認)。
+3. **Maya モードのステータスバー**: 本拡張の追記は表示されません (設計書 10 章の前提と違います)。このため M2 予定の Ctrl+Alt+Shift+W を M1 に入れ、Maya モードでメニューが開くことを確認しました。
+4. **Blender 5.3.1**: Nemo の `global_areas` 例外は出ません。
+5. Maya を外した後に Nemo を入れると、`modal_operators` の `None` により Nemo が `AttributeError: 'NoneType' ... bl_idname` を出します (10 往復で 11 回、設計書 1 章の 6)。
+
+## 設計との違い
+
+- `footprint.py` は Blender プロファイルの基準との比較ではなく、所有者 (`__module__`) で判定し、標準キーの無効化だけ有効化前との差分を見ます。テーマと Preferences は `appearance.py` が扱い、ワークスペース名は採取しません。
+
+## 未確認
+
+- モーダル操作中・レンダー中の待機と中止、"Not enabled in Preferences" の表示。
+- `enter_operator` の実行から 60 秒を超えて作られたワークスペースの割当 (M2 の `watch.py`)。

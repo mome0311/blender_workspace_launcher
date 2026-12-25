@@ -11,7 +11,18 @@ sys.path.insert(0, os.path.dirname(__file__))
 import addon_utils
 import bpy
 import harness as h
-from v2_keymap import MOD, items, state
+
+MOD = "wl_mock_maya"
+
+
+def items():
+    kc = bpy.context.window_manager.keyconfigs
+    kc.update()
+    return [k for k in kc.user.keymaps["3D View"].keymap_items if k.idname == "wl_mock.ping"]
+
+
+def state():
+    return sorted((k.type, k.active, getattr(k.properties, "tag", None)) for k in items())
 
 
 def change():

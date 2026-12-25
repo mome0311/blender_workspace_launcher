@@ -2,6 +2,7 @@
 # L3: Xvfb 上の Blender でシナリオを実行する。成功時のみ終了コード 0。
 # 使い方: tests/gui/run.sh <scenario.py> [引数...]
 # WSL_USER_RESOURCES を指定すると同じ設定を使い回す (再起動をまたぐ確認用)。
+# 本拡張は bl_ext.user_default.workspace_launcher として配置する。Blender は BLENDER で指定 (既定 5.2)。
 # WSL_REAL=1 で実物 (fetch_addons.sh の取得物) を bl_ext.user_default.* として配置する。
 set -euo pipefail
 ROOT="$(cd "$(dirname "$0")/../.." && pwd)"
@@ -15,6 +16,9 @@ else
 fi
 mkdir -p "$RES/scripts/addons" "$ROOT/tests/gui/out"
 cp -r "$ROOT"/tests/fixtures/addons/. "$RES/scripts/addons/"
+mkdir -p "$RES/extensions/user_default"
+rm -rf "$RES/extensions/user_default/workspace_launcher"
+cp -r "$ROOT/workspace_launcher" "$RES/extensions/user_default/"
 if [ "${WSL_REAL:-}" = 1 ]; then
   SRC="${WSL_TOOLS_DIR:-$ROOT/.tools}/addons/src"
   EXT="$RES/extensions/user_default"

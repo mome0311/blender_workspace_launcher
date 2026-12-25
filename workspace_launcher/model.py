@@ -1,0 +1,91 @@
+"""Profile の計算。bpy を import しない。"""
+import ast
+import json
+import uuid
+from dataclasses import asdict, dataclass, field
+
+BLENDER = "blender"
+
+
+@dataclass
+class Profile:
+    id: str
+    name: str
+    addons: list = field(default_factory=list)
+    enter_operator: str = ""
+    start_workspace: str = ""
+    appearance: dict = field(default_factory=dict)
+
+
+def new_profile(name, addons, enter_operator=""):
+    return Profile(uuid.uuid4().hex, name, list(addons), enter_operator)
+
+
+def empty_data():
+    return {"profiles": [], "active": "", "edits": {}, "owned": {}, "base": {},
+            "blender_appearance": {}, "restart": {}, "unapplied": {}, "error": ""}
+
+
+def loads(text):
+    data = empty_data()
+    if text:
+        data.update(json.loads(text))
+    return data
+
+
+def dumps(data):
+    return json.dumps(data, ensure_ascii=False, sort_keys=True)
+
+
+def profiles(data):
+    return [Profile(**p) for p in data["profiles"]]
+
+
+def add_profile(data, profile):
+    data["profiles"].append(asdict(profile))
+
+
+def find(data, profile_id):
+    """固定の Blender プロファイルを含めて探す。"""
+    if profile_id == BLENDER:
+        return Profile(BLENDER, "Blender", appearance=data["blender_appearance"])
+    return next((p for p in profiles(data) if p.id == profile_id), None)
+
+
+def set_appearance(data, profile_id, appearance):
+    if profile_id == BLENDER:
+        data["blender_appearance"] = appearance
+    for p in data["profiles"]:
+        if p["id"] == profile_id:
+            p["appearance"] = appearance
+
+
+def managed(data):
+    return list(dict.fromkeys(a for p in data["profiles"] for a in p["addons"]))
+
+
+def plan(loaded, target):
+    """(外すアドオン: 逆順, 入れるアドオン: 一覧順)。両方に入るものは触らない。"""
+    off = [a for a in reversed(loaded) if a not in target.addons]
+    on = [a for a in target.addons if a not in loaded]
+    return off, on
+
+
+def parse_call(text):
+    """"a.b('INVOKE_DEFAULT', x=1)" -> ("a.b", "INVOKE_DEFAULT", {"x": 1})"""
+    node = ast.parse(text, mode="eval").body
+    idname = "%s.%s" % (node.func.value.id, node.func.attr)
+    context = ast.literal_eval(node.args[0]) if node.args else "EXEC_DEFAULT"
+    return idname, context, {k.arg: ast.literal_eval(k.value) for k in node.keywords}
+
+
+def diff(base, current):
+    return {k: v for k, v in current.items() if k in base and base[k] != v}
+
+
+def overlay(base, changes):
+    return {**base, **{k: v for k, v in changes.items() if k in base}}
+
+
+def owns(addon, module):
+    return module == addon or module.startswith(addon + ".")
