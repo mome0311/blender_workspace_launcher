@@ -1,6 +1,7 @@
 """Profile の計算。bpy を import しない。"""
 import ast
 import json
+import re
 import uuid
 from dataclasses import asdict, dataclass, field
 
@@ -15,10 +16,12 @@ class Profile:
     enter_operator: str = ""
     start_workspace: str = ""
     appearance: dict = field(default_factory=dict)
+    workspace_names: list = field(default_factory=list)
 
 
-def new_profile(name, addons, enter_operator=""):
-    return Profile(uuid.uuid4().hex, name, list(addons), enter_operator)
+def new_profile(name, addons, enter_operator="", workspace_names=()):
+    return Profile(uuid.uuid4().hex, name, list(addons), enter_operator,
+                   workspace_names=list(workspace_names))
 
 
 def empty_data():
@@ -89,3 +92,21 @@ def overlay(base, changes):
 
 def owns(addon, module):
     return module == addon or module.startswith(addon + ".")
+
+
+def matches_workspace(name, names):
+    """末尾の ".001" などを無視して、アドオンが作るワークスペースか調べる。"""
+    return re.sub(r"\.\d{3}$", "", name) in names
+
+
+def summary(data):
+    """描画で使う小さな値。データ全体は大きいので描画では読まない。"""
+    rows = []
+    for profile in (find(data, BLENDER), *profiles(data)):
+        note = ""
+        if any(a in data["restart"] for a in profile.addons):
+            note += " (Restart Required)"
+        if any(data["unapplied"].get(a) for a in profile.addons):
+            note += " (Keymap edits not applied)"
+        rows.append([profile.id, profile.name, note])
+    return {"profiles": rows, "active": data["active"], "error": data["error"]}

@@ -89,11 +89,6 @@ def scenario():
     h.check(addon_utils.check(SHARED)[1], "Shared のアドオンは有効なまま")
     yield 3.0
     h.screenshot("m1_maya_after")
-    h.key("W", ctrl=True, alt=True, shift=True)
-    yield 1.0
-    h.screenshot("m1_maya_menu")
-    h.key("ESC")
-    yield 0.5
     yield from go("Nemo")
     yield 15.0
     h.screenshot("m1_nemo_after")

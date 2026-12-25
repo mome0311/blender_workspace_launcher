@@ -46,3 +46,12 @@ def test_appearance_diff_overlay():
 def test_owns():
     assert model.owns("x.y", "x.y.z") and model.owns("x.y", "x.y")
     assert not model.owns("x.y", "x.yz")
+
+
+def test_workspace_names_and_summary():
+    assert model.matches_workspace("Maya-style.001", ["Maya-style"])
+    assert not model.matches_workspace("Maya-style 2", ["Maya-style"])
+    d = data()
+    d["restart"] = {"a": ["x"]}
+    assert [r[1:] for r in model.summary(d)["profiles"]] == [
+        ["Blender", ""], ["A", " (Restart Required)"], ["B", ""]]

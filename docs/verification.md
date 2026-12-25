@@ -43,7 +43,7 @@ V2 / V3 / V5 / V7 は模擬アドオン (`tests/fixtures/addons/`) で確認し�
 
 ## V5: メニューとショートカット
 
-`v5_menu.py`。画像: [Maya 役](verification/v5_wl_mock_maya.png)、[Nemo 役](verification/v5_wl_mock_nemo.png)、[トップバー置換時のステータスバー](verification/v5_wl_mock_nemo_bars.png)
+`v5_menu.py` (M1 レビュー後に削除。ショートカットは廃止)。画像: [Maya 役](verification/v5_wl_mock_maya.png)、[Nemo 役](verification/v5_wl_mock_nemo.png)、[トップバー置換時のステータスバー](verification/v5_wl_mock_nemo_bars.png)
 
 ## V7: 起動時の選択ダイアログ
 
@@ -105,7 +105,6 @@ V2 / V3 / V5 / V7 は模擬アドオン (`tests/fixtures/addons/`) で確認し�
 tools/setup_blender.sh
 tests/gui/run.sh tests/gui/smoke.py          # OK (キー、タブのクリック、画像保存)
 tests/gui/run.sh tests/gui/v3_modes.py       # OK
-tests/gui/run.sh tests/gui/v5_menu.py        # OK
 tests/gui/run.sh tests/gui/v2_keymap.py 1    # FAILED (上記 V2)
 tests/gui/run.sh tests/gui/v2_probe.py plain # 記録のみ。再起動をまたぐ条件は WSL_USER_RESOURCES を共有
 
@@ -162,7 +161,7 @@ BLENDER=$PWD/.tools/blender-5.3/blender tests/gui/run.sh ...   # 5.3 本体
 
 1. **クラッシュ**: 登録解除済み operator を指すキー項目の `properties` を読むと、Blender 5.2.6 が落ちます。`keymap_edits.spec` は登録されている operator だけ読みます。
 2. **起動時の整理**: 全部読み込まれた状態で Maya だけを外すと、実物の Nemo の解除が後で失敗します (`Unable to remove ... AK_T_puppet`、再有効化も失敗)。起動時は読み込みと逆順に全部外してから、対象を入れ直します。両方のプロファイルに入るアドオンを残す場合は、同じ問題が起こる可能性があります (未確認)。
-3. **Maya モードのステータスバー**: 本拡張の追記は表示されません (設計書 10 章の前提と違います)。このため M2 予定の Ctrl+Alt+Shift+W を M1 に入れ、Maya モードでメニューが開くことを確認しました。
+3. **Maya モードのステータスバー**: 本拡張の追記は表示されません。トップバー右側にも置いて補います (独自のショートカットは設けません)。
 4. **Blender 5.3.1**: Nemo の `global_areas` 例外は出ません。
 5. Maya を外した後に Nemo を入れると、`modal_operators` の `None` により Nemo が `AttributeError: 'NoneType' ... bl_idname` を出します (10 往復で 11 回、設計書 1 章の 6)。
 
@@ -172,5 +171,21 @@ BLENDER=$PWD/.tools/blender-5.3/blender tests/gui/run.sh ...   # 5.3 本体
 
 ## 未確認
 
-- モーダル操作中・レンダー中の待機と中止、"Not enabled in Preferences" の表示。
+- レンダー中の待機と中止。モーダル操作中の中止と "Not enabled in Preferences" はレビュー側で確認済み (M1-r1)。
 - `enter_operator` の実行から 60 秒を超えて作られたワークスペースの割当 (M2 の `watch.py`)。
+
+## M1 レビュー 1 回目の修正
+
+| 指摘 | 対応 | 確認 |
+|---|---|---|
+| P1 Maya モード中の初回設定で Nemo が使えない | 無効化で復活したツールを除去。初回設定も起動時と同じ逆順 | `m1_setup.py` (実物) |
+| P2 .blend 指定の起動で割当が無視される | 起動時は表示中の割当を優先 | `m1_blend.py` (模擬) |
+| P2 失敗時に Blender の見た目が失われる | 失敗時は必ず基準 + Blender の差分 | `test_engine.py` |
+| P2 `Maya-style.001` が増える | `workspace_names` と同名の未割当を使う | `m1_setup.py` (実物) |
+| P2 描画ごとに大きな JSON を読む | 描画は小さな `summary` だけを読む | L2 |
+| P2 ショートカット廃止、トップバー右側 | 対応 | `m1_setup.py` で 3 状態のメニューをクリック |
+
+`m1_setup.py` のクリック座標 (1600x900) は引数で渡します:
+`nemo=1568,12,1531,57 maya=1448,886,1480,862 blender=1564,888,1532,821`
+
+P3 の 3 件は M2 で対応します。

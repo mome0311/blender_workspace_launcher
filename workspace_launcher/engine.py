@@ -7,6 +7,7 @@ import traceback
 
 import addon_utils
 import bpy
+from bl_ui.space_toolsystem_toolbar import VIEW3D_PT_tools_active
 
 from . import appearance, footprint, keymap_edits, model, store
 
@@ -16,6 +17,7 @@ _pending = None
 _job = None
 _trusted = set()     # キー変更が Blender 側に正しく載っているアドオン
 _inactive = {}       # addon -> 有効化する前に無効だった標準キー
+on_switched = None   # 切替の後に呼ぶ (メニューの追記し直し)
 
 
 def is_loaded(addon):
@@ -30,17 +32,23 @@ def busy_switching():
     return _job is not None or _pending is not None
 
 
-def request(profile_id, startup=False):
-    """切替を予約する。実行中の要求は最後の 1 件だけ残す。"""
+def request(profile_id, initial=False, show=True):
+    """切替を予約する。実行中の要求は最後の 1 件だけ残す。
+
+    initial は起動時と初回設定。Preferences の順に全部読み込まれているので、逆順に全部外してから
+    対象だけを入れ直す。まだ実行していない initial は、後の要求に引き継ぐ。
+    """
     global _pending
-    _pending = (profile_id, startup)
+    if _pending and _pending[1]:
+        initial = True
+    _pending = (profile_id, initial, show)
     if not bpy.app.timers.is_registered(_tick):
         bpy.app.timers.register(_tick, first_interval=0.01, persistent=True)
 
 
-def run(profile_id, startup=False):
+def run(profile_id, initial=False):
     """タイマーを使わずに最後まで実行する (テスト用)。"""
-    for delay in _switch(profile_id, startup):
+    for delay in _switch(profile_id, initial):
         time.sleep(delay)
 
 
@@ -105,7 +113,9 @@ def _call(function, addon):
 
 def _disable(data, addon):
     own = footprint.operator_ids(addon)
+    tools = _tools()
     errors = _call(addon_utils.disable, addon)
+    _remove_revived_tools(tools)
     _trusted.discard(addon)
     standard = data["owned"].get(addon, [])
     left = footprint.leftovers(addon, own, standard, _inactive.pop(addon, None))
@@ -131,7 +141,46 @@ def _apply(data, addons):
     _trusted.update(addons)
 
 
-def _switch(target_id, startup=False):
+def _tools():
+    """3D Viewport のツール ID をモードごとに返す。"""
+    def walk(items, out):
+        for item in items:
+            if hasattr(item, "idname"):
+                out.add(item.idname)
+            elif isinstance(item, (tuple, list)):
+                walk(item, out)
+        return out
+
+    return {mode: walk(items, set()) for mode, items in VIEW3D_PT_tools_active._tools.items()}
+
+
+def _without(items, ids):
+    for item in items:
+        if hasattr(item, "idname"):
+            if item.idname not in ids:
+                yield item
+        elif isinstance(item, (tuple, list)):
+            group = type(item)(_without(item, ids))
+            if group:
+                yield group
+        else:
+            yield item
+
+
+def _remove_revived_tools(before):
+    """無効化の後に新しく現れたツールを除く。
+
+    Maya は無効化のときに古いツール一覧を書き戻すため、先に外したアドオンのツールが復活し、
+    次の有効化が "Tool already exists" で失敗する。一覧は差し替えず、中身を書き換える。
+    """
+    for mode, ids in _tools().items():
+        revived = ids - before.get(mode, set())
+        if revived:
+            items = VIEW3D_PT_tools_active._tools[mode]
+            items[:] = list(_without(items, revived))
+
+
+def _switch(target_id, initial=False, show=True):
     data = store.load()
     target = model.find(data, target_id)
     if target is None:
@@ -152,7 +201,7 @@ def _switch(target_id, startup=False):
 
     loaded = [a for a in managed if is_loaded(a)]
     off, on = model.plan(loaded, target)
-    if startup:
+    if initial:
         # Blender は Preferences の順に全部読み込んでいる。一部だけ先に外すと、後から読み込んだ
         # アドオンの解除が壊れることがあるため、逆順に全部外して対象だけを入れ直す
         order = list(bpy.context.preferences.addons.keys())
@@ -166,10 +215,10 @@ def _switch(target_id, startup=False):
     if not data["base"]:
         data["base"] = appearance.capture()
     active = data["active"]
-    if active and active != target.id:
+    if active:
         model.set_appearance(data, active, model.diff(data["base"], appearance.capture()))
         target = model.find(data, target_id)
-    _capture(data, loaded if startup else off)
+    _capture(data, off)
     store.save(data)  # 外す前に記録を確定する
 
     for addon in off:
@@ -183,7 +232,7 @@ def _switch(target_id, startup=False):
         waited += 0.1
         yield 0.1
 
-    done = []
+    done, failed = [], False
     for addon in on:
         _inactive[addon] = footprint.inactive_keys()
         before = keymap_edits.addon_items()
@@ -193,20 +242,21 @@ def _switch(target_id, startup=False):
             print("Workspace Launcher:", data["error"])
             for other in reversed([a for a in managed if is_loaded(a) or a == addon]):
                 _disable(data, other)
-            done = []
+            done, failed = [], True
             target = model.find(data, model.BLENDER)
-            appearance.apply(data["base"])
             break
         data["owned"][addon] = keymap_edits.standard_keys(before, keymap_edits.addon_items())
         done.append(addon)
 
     _apply(data, done)
-    if active != target.id:
+    if failed or active != target.id:
         appearance.apply(model.overlay(data["base"], target.appearance))
     data["active"] = target.id
     store.save(data)
+    if on_switched:
+        on_switched()
     redraw()
-    if not startup:
+    if show:
         _show_workspace(target)
 
 
@@ -230,6 +280,10 @@ def _show_workspace(profile):
     elif assigned:
         if window.workspace not in assigned:
             window.workspace = assigned[0]
+    elif existing := [w for w in spaces if WORKSPACE_KEY not in w
+                      and model.matches_workspace(w.name, profile.workspace_names)]:
+        existing[0][WORKSPACE_KEY] = profile.id  # 前からあるものは割り当てて使う
+        window.workspace = existing[0]
     elif profile.enter_operator:
         before = {w.name for w in spaces}
         idname, context, kwargs = model.parse_call(profile.enter_operator)

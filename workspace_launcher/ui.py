@@ -1,4 +1,4 @@
-"""最小限のメニュー (M2 で拡充する)。"""
+"""最小限のメニュー (M2 で拡充する)。独自のショートカットは設けない。"""
 import addon_utils
 import bpy
 
@@ -29,14 +29,14 @@ class WORKSPACELAUNCHER_OT_create_profiles(bpy.types.Operator):
         for module in context.preferences.addons.keys():
             info = known.KNOWN.get(module.rsplit(".", 1)[-1])
             if info and module not in managed and addon_utils.check(module)[1]:
-                model.add_profile(data, model.new_profile(info[0], [module], info[1]))
+                model.add_profile(data, model.new_profile(info[0], [module], info[1], info[2]))
                 added.append(module)
         if not added:
             self.report({"INFO"}, "No known add-on found")
             return {"CANCELLED"}
         engine.trust_loaded(added)  # 一度も外していないので、キー変更はそのまま記録できる
         store.save(data)
-        engine.request(model.BLENDER)
+        engine.request(model.BLENDER, initial=True)
         return {"FINISHED"}
 
 
@@ -44,42 +44,49 @@ class WORKSPACELAUNCHER_MT_profiles(bpy.types.Menu):
     bl_label = "Workspace Launcher"
 
     def draw(self, context):
-        data = store.load()
-        for profile in (model.find(data, model.BLENDER), *model.profiles(data)):
-            text = profile.name
-            if any(a in data["restart"] for a in profile.addons):
-                text += " (Restart Required)"
-            if any(data["unapplied"].get(a) for a in profile.addons):
-                text += " (Keymap edits not applied)"
-            icon = "CHECKMARK" if profile.id == data["active"] else "BLANK1"
-            self.layout.operator("workspace_launcher.switch", text=text, icon=icon).profile = profile.id
-        if data["error"]:
-            self.layout.label(text=data["error"], icon="ERROR")
+        summary = store.summary()
+        for profile_id, name, note in summary["profiles"]:
+            icon = "CHECKMARK" if profile_id == summary["active"] else "BLANK1"
+            self.layout.operator(
+                "workspace_launcher.switch", text=name + note, icon=icon).profile = profile_id
+        if summary["error"]:
+            self.layout.label(text=summary["error"], icon="ERROR")
+
+
+def _draw_menu(layout):
+    summary = store.summary()
+    name = next((n for i, n, _ in summary["profiles"] if i == summary["active"]), "Launcher")
+    layout.menu("WORKSPACELAUNCHER_MT_profiles", text=name)
 
 
 def draw_statusbar(self, context):
-    data = store.load()
-    active = model.find(data, data["active"])
-    self.layout.menu("WORKSPACELAUNCHER_MT_profiles", text=active.name if active else "Launcher")
+    _draw_menu(self.layout)
 
 
-_keys = []
+def draw_topbar(self, context):
+    if context.region.alignment == "RIGHT":  # draw は左右の領域で 1 回ずつ呼ばれる
+        _draw_menu(self.layout)
 
 
-def register_keys():
-    """Maya モードではステータスバーの追記が出ないため、ショートカットでもメニューを開けるようにする。"""
-    keyconfig = bpy.context.window_manager.keyconfigs.addon
-    if keyconfig:
-        keymap = keyconfig.keymaps.new(name="Window")
-        item = keymap.keymap_items.new("wm.call_menu", "W", "PRESS", ctrl=True, alt=True, shift=True)
-        item.properties.name = "WORKSPACELAUNCHER_MT_profiles"
-        _keys.append((keymap, item))
+def _menu_targets():
+    return ((bpy.types.STATUSBAR_HT_header, draw_statusbar),
+            (bpy.types.TOPBAR_HT_upper_bar, draw_topbar))
 
 
-def unregister_keys():
-    for keymap, item in _keys:
-        keymap.keymap_items.remove(item)
-    _keys.clear()
+def add_menus():
+    """メニューの追記がなければ足す。他アドオンが draw を置き換えている間は包まない。"""
+    for header, function in _menu_targets():
+        draw = header.draw
+        funcs = getattr(draw, "_draw_funcs", None)
+        if funcs is None and not draw.__module__.startswith("bl_ui"):
+            continue
+        if function not in (funcs or ()):
+            header.append(function)
+
+
+def remove_menus():
+    for header, function in _menu_targets():
+        header.remove(function)
 
 
 CLASSES = (WORKSPACELAUNCHER_OT_switch, WORKSPACELAUNCHER_OT_create_profiles,

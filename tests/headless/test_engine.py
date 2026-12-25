@@ -107,3 +107,15 @@ def test_leftovers_are_detected(wl, ids):
     keys = bpy.context.window_manager.keyconfigs.addon.keymaps["Window"].keymap_items
     assert "wl_mock.leak" not in [k.idname for k in keys]
     assert not any(fn.__module__ == "wl_mock_leaky" for fn in bpy.app.handlers.depsgraph_update_post)
+
+
+def test_failure_keeps_blender_look(wl, ids):
+    engine = wl["engine"]
+    theme = bpy.context.preferences.themes[0]
+    engine.run(ids["blender"])
+    theme.view_3d.grid = (0.0, 1.0, 0.0, 1.0)
+    engine.run(ids["broken"])
+    assert list(theme.view_3d.grid) == [0.0, 1.0, 0.0, 1.0]
+    for name in ("maya", "blender"):
+        engine.run(ids[name])
+    assert list(theme.view_3d.grid) == [0.0, 1.0, 0.0, 1.0]

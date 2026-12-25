@@ -1,23 +1,21 @@
 import bpy
 
-from . import model, store
+from . import store
 
 
 class WorkspaceLauncherPreferences(bpy.types.AddonPreferences):
     bl_idname = __package__
 
     data: bpy.props.StringProperty(options={"HIDDEN"})
+    summary: bpy.props.StringProperty(options={"HIDDEN"})
 
     def draw(self, context):
         layout = self.layout
-        data = store.load()
+        summary = store.summary()
         layout.operator("workspace_launcher.create_profiles")
-        for profile in model.profiles(data):
-            layout.label(text=f"{profile.name}: {', '.join(profile.addons)}")
-        for addon in data["restart"]:
-            layout.label(text=f"Restart Required: {addon}", icon="ERROR")
-        for addon, records in data["unapplied"].items():
-            if records:
-                layout.label(text=f"Keymap edits not applied: {addon}", icon="ERROR")
-        if data["error"]:
-            layout.label(text=data["error"], icon="ERROR")
+        row = layout.row()
+        for profile_id, name, note in summary["profiles"]:
+            icon = "CHECKMARK" if profile_id == summary["active"] else "BLANK1"
+            row.operator("workspace_launcher.switch", text=name + note, icon=icon).profile = profile_id
+        if summary["error"]:
+            layout.label(text=summary["error"], icon="ERROR")
