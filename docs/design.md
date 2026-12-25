@@ -4,7 +4,7 @@
 UI ラベルは英語版 Blender の表記に合わせ、ツールチップとドキュメントは日本語とします。
 
 - 拡張 ID: `workspace_launcher` / 表示名: Workspace Launcher / ライセンス: GPL-3.0-or-later
-- 対応: Blender 5.2 LTS〜5.3（Nemo Kit は 5.2 以上、Maya Workflow Kit は 5.4 未満のため）。Nemo を使う場合は 5.3 を推奨する予定（M1 の L3 で確認後に確定）。Nemo 0.8.2 は 5.3 で追加された `Window.global_areas` を使うため、5.2 では一部の列幅調整が例外で中断します
+- 対応: Blender 5.2 LTS〜5.3（Nemo Kit は 5.2 以上、Maya Workflow Kit は 5.4 未満のため）。Nemo を使う場合は 5.3 を推奨（M1 の L3 で、5.2.6 の `global_areas` 例外が 5.3.1 では出ないことを確認）。Nemo 0.8.2 は 5.3 で追加された `Window.global_areas` を使うため、5.2 では一部の列幅調整が例外で中断します
 
 ## 1. 調査結果
 
@@ -55,7 +55,7 @@ UI ラベルは英語版 Blender の表記に合わせ、ツールチップと�
 
 ## 3. 用語とデータ
 
-- **Profile**: `id`（不変の UUID）、`name`、`addons`（モジュール名の順序付き一覧）、`enter_operator`（任意）、`start_workspace`（任意。始めに開くワークスペース名）、`appearance`（JSON）。
+- **Profile**: `id`（不変の UUID）、`name`、`addons`（モジュール名の順序付き一覧）、`enter_operator`（任意）、`workspace_names`（任意。アドオンが作るワークスペース名）、`start_workspace`（任意。始めに開くワークスペース名）、`appearance`（JSON）。
 - **Keymap edits**: アドオンのモジュール名ごとのキー変更（JSON）。Profile ではなくアドオン単位で持つ（複数の Profile に入る場合があるため）。
 - **Managed**: いずれかの Profile に入っているアドオン。**それ以外（Shared）には一切触れない**。
 - **Blender プロファイル**: 固定。Managed を全部切った状態。削除不可で、失敗時の戻り先。
@@ -91,16 +91,17 @@ tests/{unit,headless,gui,fixtures}/   tools/{setup_blender.sh,fetch_addons.sh}
 1. **待機条件**: モーダル操作中（いずれかの `window.modal_operators` が空でない）、`is_job_running('RENDER')`、Bake 中なら 0.2 秒ごとに再試行。5 秒で中止し "Finish the current operation first" と報告。Maya の常駐モーダルは消えないため、Managed のアドオンが所有するモーダルと `None` は待たない（所有者は operator クラスの `__module__` で判定）。
 2. 再生中なら停止。
 3. 現プロファイルの見た目（8 章）と、外すアドオンのキー変更（7.2）を退避。
-4. 外すアドオンを有効化と逆順に `disable(default_set=False)`。
-5. 見た目を基準へ戻し、`footprint` を採って Blender プロファイルの基準と比べ、残留を調べる（6 章）。`modal_operators` に `None` が残っていれば、消えるまで最大 1 秒待ってから次へ進む（消えなくても続行する）。
+4. 外すアドオンを有効化と逆順に `disable(default_set=False)`。起動時と初回設定では Preferences の順に全部読み込まれているので、その逆順に Managed を全部外し、対象だけを入れ直す。
+   - **復活したツールの除去**: 1 つ外すたびに、`VIEW3D_PT_tools_active._tools` のモードごとのツール ID を前後で比べ、**外した後に新しく現れた ID** を取り除く（グループの中も見る。一覧は差し替えず中身を書き換える）。Maya は無効化のときに古い一覧を書き戻すため、先に外した Nemo のツールが復活し、次の有効化が失敗する **[GUI 実測]**。逆順に外すだけでは防げない。
+5. 見た目を基準へ戻し、外したアドオンが所有するものの残留を調べる（6 章）。`modal_operators` に `None` が残っていれば、消えるまで最大 1 秒待ってから次へ進む（消えなくても続行する）。
 6. 入れるアドオンを一覧順に `enable(default_set=False, handle_error=…)`。両方のプロファイルに入るアドオンは触らない。
 7. 入れたアドオンのキー変更を適用し直し（7.2）、新しい見た目を適用（8 章）、`active_profile` を更新、再描画。`screen.areas` の `tag_redraw` はトップバーに届かないため、`preferences.view.ui_scale` に同じ値を代入して全体を更新し、`is_dirty` は元の値に戻す **[GUI 実測]**。
-8. 対象ワークスペースを表示。`start_workspace` があればそれ、次に割当済みのもの。割り当てたワークスペースがファイル内に 1 つもないときだけ `enter_operator` を 1 回実行する（既にあるのに呼ぶと `Maya-style.001` のように増える **[GUI 実測]**）。ワークスペースのタブから来た切替では何もしない。
+8. 対象ワークスペースを表示。`start_workspace` があればそれ、次に割当済みのもの。割当済みがなければ、`workspace_names` と同名（末尾の `.001` などは無視）で未割当のものを割り当てて表示する。それもないときだけ `enter_operator` を 1 回実行する（既にあるのに呼ぶと `Maya-style.001` のように増える **[GUI 実測]**）。ワークスペースのタブから来た切替では何もしない。
 
-**失敗時**: 6 で失敗したら、今回入れたものを逆順に外して Blender プロファイルへ戻し、エラーを `last_error` と UI に出す。例外でタイマーを止めない。
+**失敗時**: 6 で失敗したら、今回入れたものを逆順に外して Blender プロファイルへ戻し（見た目は基準に Blender プロファイルの差分を重ねる）、エラーを `last_error` と UI に出す。例外でタイマーを止めない。
 **再入**: 実行中の要求は最後の 1 件だけ残す。
 
-**起動時**: Blender は Preferences にある全アドオンを先に有効化します。本拡張は最初のタイマーで Managed を整理します。どのプロファイルにするかは 7.1 で決めます。
+**起動時**: Blender は Preferences にある全アドオンを先に有効化します。本拡張は最初のタイマーで Managed を整理します。.blend を指定した起動では、表示中のワークスペースの割当を前回のプロファイルより優先します。どのプロファイルにするかは 7.1 で決めます。
 **ファイルを開いたとき**: `load_post`（persistent）から、表示中のワークスペースの割当に合わせます。
 **本拡張を無効化したとき**: Preferences に載っている Managed を有効に戻します。`unregister` 内で直接行わず、本拡張のモジュールに依存しない 1 回限りのタイマーで行います。Blender 終了時に再有効化が走らないためです。
 **Preferences との関係**: `default_set=False` なので Add-ons のチェックは入ったままです。ユーザーがチェックを外したアドオンは勝手に有効化せず、"Not enabled in Preferences" と表示します。
@@ -108,10 +109,10 @@ tests/{unit,headless,gui,fixtures}/   tools/{setup_blender.sh,fetch_addons.sh}
 ## 6. 残留の検査（footprint）
 
 採取対象: アドオンキーマップの項目、標準キーマップの `active`、`bpy.app.handlers`、`_HT_` / `_MT_` / `_PT_` の `draw` と `_draw_funcs`、`tools_from_context`、ワークスペース名、テーマ、Preferences。
-所有者は関数や operator クラスの `__module__` で判定します。標準 operator を呼ぶキーは、有効化前後の差分で判定します。
+所有者は関数や operator クラスの `__module__` で判定します。標準 operator を呼ぶキーは、有効化前後の差分で判定します。基準の状態との比較はしません（Shared のアドオンの変化を残留と誤認しないため）。
 
 - 空のキーマップ、`_draw_funcs` の入れ物だけが残る差は正常とみなす。
-- 自動で掃除してよいのは、外したアドオンの所有と確定した**キー項目とハンドラだけ**。`draw` の残留は書き換えず報告する。
+- 自動で掃除してよいのは、外したアドオンの所有と確定した**キー項目とハンドラ**、および 5 章の手順 4 の復活したツールだけ。`draw` の残留は書き換えず報告する。
 - 残留があるか `disable` が例外を出したアドオンには "Restart Required" を付け、M5 の分離起動を案内する。
 
 ## 7. ワークスペース連動（watch）
@@ -196,15 +197,25 @@ Nemo のように有効化だけでは何も変えず、ボタンを押して初
 
 `known.py` の初期値:
 
-| 末尾の ID | Profile 名 | `enter_operator` |
-|---|---|---|
-| `allset` | Maya | `allset.switch_mode(mode='MAYA')` |
-| `nemo_kit` | Nemo | `nemo_kit.start('INVOKE_DEFAULT')` |
+| 末尾の ID | Profile 名 | `enter_operator` | `workspace_names` |
+|---|---|---|---|
+| `allset` | Maya | `allset.switch_mode(mode='MAYA')` | Maya-style |
+| `nemo_kit` | Nemo | `nemo_kit.start('INVOKE_DEFAULT')` | Motion |
 
 ## 10. UI
 
-- **ステータスバーとトップバー右側**に現プロファイル名のメニュー。Nemo はトップバーの追記を隠すため、ステータスバーが主です。
-- **Ctrl+Alt+Shift+W** で同じメニュー（Window キーマップ）。両アドオンとも専用には使っていません。Maya の Hypergraph 用の汎用受け口とは V5 で確認します。
+- **本拡張独自のショートカットは設けません**（ユーザーの指示）。
+- **トップバー右側とステータスバーの両方**に、現プロファイル名のメニューを置く。片方だけでは足りません（Maya と Nemo の行は **[GUI 実測、5.3.1]**、Blender の行は標準の動作からの想定）。
+
+| 状態 | トップバー右側 | ステータスバー | Blender のワークスペースのタブ |
+|---|---|---|---|
+| Blender | 出る | 出る | 出る |
+| Maya モード | 出る | 出ない | 出ない |
+| Nemo | 出ない | 出る | 出ない（Nemo 独自のタブだけ） |
+
+- トップバーの `draw` は左右の領域で 1 回ずつ呼ばれるため、`context.region.alignment == 'RIGHT'` のときだけ描く。
+- タブからの切替は Blender プロファイルから移るときの手段で、Maya ⇄ Nemo はメニューで切り替える。
+- 両方とも隠すアドオンに備え、Preferences の Profile 一覧からも切り替えられるようにし、"Choose Workspace…" は F3 の検索でも開けるようにする。
 - メニュー: Profile 一覧、"Choose Workspace…"、"Profile for This Workspace"、"Auto Switch with Workspace"、"Open in New Blender"（M5）、"Preferences…"。
 - Preferences: "On Startup"、Profile の一覧（追加 / 削除 / 並べ替え）、アドオンの割当、"Analyze"、"Base Look"、"Startup File"、最後のエラー。
 - 他アドオンの `draw` を包んで自分を表示させることはしません。包むと Nemo の復元処理が働かなくなるためです。
@@ -234,7 +245,7 @@ Nemo のように有効化だけでは何も変えず、ボタンを押して初
 | V2 | **済**: 消える。退避と復元で保てることを Nemo で確認（7.2） | — |
 | V3 | **済（実物）**: レイヤーのあるコンポ、Edit Mode、再生中の往復で異常なし | — |
 | V4 | **済（実物）**: 代表キーとレイヤーの追加は正常。テーマの混入は M1 で対処 | — |
-| V5 | **済（模擬）**: 両方の状態でメニューとショートカットが使える。実物は M2 で確認 | — |
+| V5 | **済（模擬）**: 両方の状態でステータスバーのメニューが使える。実物では Maya モードで出ないため、トップバー右側と併用する（10 章）。ショートカットは廃止 | — |
 | V6 | **済（実物）**: 往復中の有効化は 0.1〜0.5 秒。両方有効での起動はアドオンなしより約 7 秒長い（ソフトウェア描画）。起動時に全アドオンが読み込まれるのは Blender の仕様で、短縮は M5 の分離起動のみ | — |
 | V7 | **済**: Managed を外してから出せば、実物でも使える（7.1） | — |
 
