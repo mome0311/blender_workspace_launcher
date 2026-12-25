@@ -34,6 +34,7 @@
 - 起動 → 選択画面で Maya / Nemo / Blender を選ぶと、それぞれのプロファイルとワークスペースで始まる。Esc では Blender のまま始まる
 - "Always Start with This" の後の再起動では画面が出ず、そのプロファイルで始まる。.blend を指定した起動でも画面は出ない
 - 2 つのアドオンを入れた新規環境で本拡張を有効にすると、案内に従うだけで Maya / Nemo の Profile ができ、選択画面に進む
+- Splash を開いたまま実物の Maya / Nemo を選んでも正常に切り替わる。初回の Quick Setup が出る環境と、Preferences から本拡張を有効にした直後でも選択画面を操作できる
 - 選択画面の前後で startup.blend のハッシュが変わらない
 - 両プロファイルと Blender の画像を `docs/verification/` に置く
 
