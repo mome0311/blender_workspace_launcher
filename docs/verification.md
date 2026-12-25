@@ -2,7 +2,7 @@
 
 環境: クラウド (Ubuntu 24.04)、Blender 5.2.6 LTS + Xvfb + ソフトウェア描画。5.3 の L3 は未実施。
 
-**今回の確認はすべて模擬アドオン (`tests/fixtures/addons/`) によるものです。** 実物の Maya Workflow Kit / Nemo Kit は、このセッションに取得の許可がなく、使っていません。`tools/fetch_addons.sh` は書いただけで未実行です (URL は GitHub の検索結果で、固定コミットがあるかは未確認)。そのため M0 の完了条件「2 つのスクリプトだけで環境が揃う」は未達です。
+**今回の確認はすべて模擬アドオン (`tests/fixtures/addons/`) によるものです。** 実物の Maya Workflow Kit / Nemo Kit は、このセッションに取得の許可がなく、使っていません。`tools/fetch_addons.sh` は実装側では未実行です。レビュー側では成功しています (M0-r1)。実物は `WSL_REAL=1` で `tests/gui/run.sh` が配置します (仮の拡張で配置と有効化を確認、実物では未確認)。
 
 ## 結果
 
@@ -30,15 +30,15 @@
 
 - Preferences の Auto-Save は既定で ON のため、実使用では終了時に消失が確定します。
 - 設計書 2 章の「起動時はいったん全部有効になり、対象外を外す」も同じ経路です。
+- レビュー側の試作 (M0-r1): 退避して適用し直す方式は、模擬と実物の Nemo Kit で 10 往復して変更が保たれました。対策は設計書 7.2 です。
 - `v2_keymap.py` はこの要件を判定するテストで、**現在は失敗します** (M1 で通す対象)。1 回目で失敗するため、再起動後の段階 (引数 2 / 3) は未実行です。
-
-M1 への提案 (未検証): 無効化の**前**に、そのアドオンのキーの変更 (`is_user_modified`) と追加 (`is_user_defined`) をプロファイル側に退避し、有効化の後に適用し直す。
 
 ## V3: Edit Mode と再生中
 
 `v3_modes.py`: Edit Mode のまま、また再生中に 20 往復。クラッシュなし、モードと再生状態は維持されました。
 
-- 模擬の常駐モーダルは、無効化すると `modal_operators` から消えました。設計書にある `None` の残留は再現していません。
+- 常駐モーダル 3 件を動かしたまま無効化すると、同じ処理内でも 1 秒後でも `None` が 3 件残り、次の入力で消えます (模擬で再現)。
+- 再生中はタイマーのイベントで `None` が片付きます。前回再現できなかった原因はこれです。
 - 画像: [v3_play.png](verification/v3_play.png)
 
 ## V5: メニューとショートカット
@@ -76,12 +76,14 @@ tests/gui/run.sh tests/gui/v5_menu.py        # OK
 tests/gui/run.sh tests/gui/v2_keymap.py 1    # FAILED (上記 V2)
 tests/gui/run.sh tests/gui/v2_probe.py plain # 記録のみ。再起動をまたぐ条件は WSL_USER_RESOURCES を共有
 
-# V7 (記録のみ)。prep-on / prep-off で Splash を保存してから、同じ設定で実行する
+# V7。prep-on / prep-off で Splash を保存してから、同じ設定で実行する
 export WSL_USER_RESOURCES=$(mktemp -d)
 tests/gui/run.sh tests/gui/v7_dialog.py prep-on
 WSL_CHOOSE_DELAY=1 tests/gui/run.sh tests/gui/v7_dialog.py enter
+WSL_CHOOSE_DELAY=1 tests/gui/run.sh tests/gui/v7_dialog.py look    # Esc
 WSL_CHOOSE_DELAY=2 tests/gui/run.sh tests/gui/v7_dialog.py center 675,442 755,343
 WSL_WARP=1 WSL_CHOOSE_DELAY=0.1 tests/gui/run.sh tests/gui/v7_dialog.py look
+# Splash 無効は prep-off にした別の設定フォルダーで、同じ 4 行を実行する
 ```
 
 画像の出力先は `tests/gui/out/` (git 管理外) で、レビュー用の画像だけ `docs/verification/` に置いています。

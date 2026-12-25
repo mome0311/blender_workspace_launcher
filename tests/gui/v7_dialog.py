@@ -2,7 +2,7 @@
 
 引数: prep-on / prep-off (Splash の有効 / 無効を保存) 、look (起動時の画面と ESC を記録)、
       enter (Enter で Start)、center (マウスを中央に置いてから表示。続く引数は
-      クリックする座標 x,y の並び)。prep と同じ WSL_USER_RESOURCES で実行する。
+      Maya の項目と Start をクリックする座標 x,y)。prep と同じ WSL_USER_RESOURCES で実行する。
 """
 import os
 import sys
@@ -28,6 +28,7 @@ def scenario():
     label = f"{case}_splash{int(bpy.context.preferences.view.show_splash)}_{os.environ['WSL_CHOOSE_DELAY']}"
     h.log(label, "起動後:", events)
     h.screenshot(f"v7_{label}")
+    h.check(events == ["invoke"], f"ダイアログが表示される {events}")
     if case == "center":
         for n, xy in enumerate(h.args()[1:], 1):
             x, y = map(int, xy.split(","))
@@ -38,6 +39,7 @@ def scenario():
             yield 1.0
             h.log(label, f"クリック {xy}:", events)
             h.screenshot(f"v7_{label}_{n}")
+        h.check(events == ["invoke", "start:MAYA"], f"クリックで Maya を選んで Start {events}")
         return
     keys = ["RET"] if case == "enter" else ["ESC", "ESC"]
     for n, name in enumerate(keys, 1):
@@ -46,6 +48,8 @@ def scenario():
         yield 1.0
         h.log(label, f"{name} {n} 回目:", events)
         h.screenshot(f"v7_{label}_{n}")
+    last = "start:NEMO" if case == "enter" else "cancel"
+    h.check(events == ["invoke", last], f"{keys[0]} の後は {last} {events}")
 
 
 h.run(scenario, close_splash=False)

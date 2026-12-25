@@ -1,6 +1,5 @@
 #!/usr/bin/env bash
 # 実物のアドオンを固定コミットで .tools/addons/src/ に取得する (リポジトリには含めない)。
-# 注意: URL とコミットの組は未検証 (docs/verification.md を参照)。
 set -euo pipefail
 ROOT="$(cd "$(dirname "$0")/.." && pwd)"
 DEST="${WSL_TOOLS_DIR:-$ROOT/.tools}/addons/src"
@@ -16,5 +15,5 @@ fetch() { # 名前 URL コミット
   esac
 }
 
-fetch maya-workflow-kit https://github.com/5hyuns/maya-workflow-kit-for-blender.git 45ed7f2
-fetch nemo-kit https://github.com/mysteropodes/nemo-for-blender.git e04cbe1
+fetch maya-workflow-kit https://github.com/5hyuns/maya-workflow-kit-for-blender.git 45ed7f260d2327faec55447eb295a8920c0aa3fc
+fetch nemo-kit https://github.com/mysteropodes/nemo-for-blender.git e04cbe115fc103dadc221e774320101d7a5e68a7

@@ -43,7 +43,7 @@ def scenario():
         h.key("W", ctrl=True, alt=True, shift=True)
         yield 0.8
         h.check(drawn["menu"] > 0, f"{mod}: ショートカットでメニューが開く")
-        h.log(f"{mod}: ステータスバー描画回数 {drawn['status']}")
+        h.check(drawn["status"] > 0, f"{mod}: ステータスバーの追記が描画される ({drawn['status']} 回)")
         h.screenshot(f"v5_{mod}")
         h.key("ESC")
         yield 0.3

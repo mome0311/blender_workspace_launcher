@@ -2,13 +2,29 @@
 # L3: Xvfb 上の Blender でシナリオを実行する。成功時のみ終了コード 0。
 # 使い方: tests/gui/run.sh <scenario.py> [引数...]
 # WSL_USER_RESOURCES を指定すると同じ設定を使い回す (再起動をまたぐ確認用)。
+# WSL_REAL=1 で実物 (fetch_addons.sh の取得物) を bl_ext.user_default.* として配置する。
 set -euo pipefail
 ROOT="$(cd "$(dirname "$0")/../.." && pwd)"
 BLENDER="${BLENDER:-${WSL_TOOLS_DIR:-$ROOT/.tools}/blender/blender}"
 SCENARIO="$(realpath "$1")"; shift
-RES="${WSL_USER_RESOURCES:-$(mktemp -d)}"
+if [ -n "${WSL_USER_RESOURCES:-}" ]; then
+  RES="$WSL_USER_RESOURCES"
+else
+  RES="$(mktemp -d)"
+  trap 'rm -rf "$RES"' EXIT
+fi
 mkdir -p "$RES/scripts/addons" "$ROOT/tests/gui/out"
 cp -r "$ROOT"/tests/fixtures/addons/. "$RES/scripts/addons/"
+if [ "${WSL_REAL:-}" = 1 ]; then
+  SRC="${WSL_TOOLS_DIR:-$ROOT/.tools}/addons/src"
+  EXT="$RES/extensions/user_default"
+  mkdir -p "$EXT"
+  for dir in "$SRC/maya-workflow-kit/src/allset" "$SRC/nemo-kit/nemo_kit"; do
+    [ -d "$dir" ] || { echo "実物がありません: $dir (tools/fetch_addons.sh を実行)" >&2; exit 1; }
+    rm -rf "$EXT/${dir##*/}"
+    cp -r "$dir" "$EXT/"
+  done
+fi
 RESULT="$(mktemp)"
 BLENDER_USER_RESOURCES="$RES" LIBGL_ALWAYS_SOFTWARE=1 WSL_RESULT="$RESULT" \
 WSL_OUT="$ROOT/tests/gui/out" PYTHONDONTWRITEBYTECODE=1 \

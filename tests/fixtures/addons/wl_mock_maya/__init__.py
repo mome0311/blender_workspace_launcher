@@ -51,6 +51,8 @@ def register():
             kmi = km.keymap_items.new("wl_mock.ping", key, "PRESS", head=True)
             kmi.properties.tag = tag
             _keys.append((km, kmi))
+        # 実物の並びに近づけるため、末尾追加も 1 件入れる
+        _keys.append((km, km.keymap_items.new("wm.context_toggle", "F9", "PRESS", ctrl=True, alt=True)))
     bpy.app.handlers.depsgraph_update_post.append(_on_depsgraph)
     _saved_draw = bpy.types.VIEW3D_HT_header.draw
     bpy.types.VIEW3D_HT_header.draw = _draw_header
