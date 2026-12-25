@@ -4,7 +4,7 @@
 UI ラベルは英語版 Blender の表記に合わせ、ツールチップとドキュメントは日本語とします。
 
 - 拡張 ID: `workspace_launcher` / 表示名: Workspace Launcher / ライセンス: GPL-3.0-or-later
-- 対応: Blender 5.2 LTS〜5.3（Nemo Kit は 5.2 以上、Maya Workflow Kit は 5.4 未満のため）。Nemo を使う場合は 5.3 を推奨。Nemo 0.8.2 は 5.3 で追加された `Window.global_areas` を使うため、5.2 では一部の列幅調整が例外で中断します
+- 対応: Blender 5.2 LTS〜5.3（Nemo Kit は 5.2 以上、Maya Workflow Kit は 5.4 未満のため）。Nemo を使う場合は 5.3 を推奨する予定（M1 の L3 で確認後に確定）。Nemo 0.8.2 は 5.3 で追加された `Window.global_areas` を使うため、5.2 では一部の列幅調整が例外で中断します
 
 ## 1. 調査結果
 
