@@ -55,10 +55,10 @@ UI ラベルは英語版 Blender の表記に合わせ、ツールチップと�
 
 ## 3. 用語とデータ
 
-- **Profile**: `id`（不変の UUID）、`name`、`addons`（モジュール名の順序付き一覧）、`enter_operator`（任意）、`workspace_names`（任意。アドオンが作るワークスペース名）、`start_workspace`（任意。始めに開くワークスペース名）、`appearance`（JSON）。
+- **Profile**: `id`（不変の UUID）、`name`、`addons`（モジュール名の順序付き一覧）、`enter_operator`（任意）、`reenter_operator` と `reenter_prefs`（任意。2 回目からの呼び出しと、その引数に渡すアドオン設定の対応）、`entered`（一度ワークスペースを作ったか）、`workspace_names`（任意。アドオンが作るワークスペース名）、`start_workspace`（任意。始めに開くワークスペース名）、`appearance`（JSON）。
 - **Keymap edits**: アドオンのモジュール名ごとのキー変更（JSON）。Profile ではなくアドオン単位で持つ（複数の Profile に入る場合があるため）。
 - **Managed**: いずれかの Profile に入っているアドオン。**それ以外（Shared）には一切触れない**。
-- **Blender プロファイル**: 固定。Managed を全部切った状態。削除不可で、失敗時の戻り先。
+- **Blender プロファイル**: 固定。Managed を全部切った状態。`start_workspace` と見た目の差分は持つ。削除不可で、失敗時の戻り先。
 - **Workspace の割当**: ワークスペースのカスタムプロパティ `workspace_launcher_profile` に Profile の `id` を入れる。.blend に保存される。知らない `id` は未割当として扱い、消さない。
 - Profile 一覧と `active_profile` は本拡張の AddonPreferences に保存する。テーマと同じ userpref.blend に入るので食い違わない。
 
@@ -97,6 +97,8 @@ tests/{unit,headless,gui,fixtures}/   tools/{setup_blender.sh,fetch_addons.sh}
 6. 入れるアドオンを一覧順に `enable(default_set=False, handle_error=…)`。両方のプロファイルに入るアドオンは触らない。
 7. 入れたアドオンのキー変更を適用し直し（7.2）、新しい見た目を適用（8 章）、`active_profile` を更新、再描画。`screen.areas` の `tag_redraw` はトップバーに届かないため、`preferences.view.ui_scale` に同じ値を代入して全体を更新し、`is_dirty` は元の値に戻す **[GUI 実測]**。
 8. 対象ワークスペースを表示。`start_workspace` があればそれ、次に割当済みのもの。割当済みがなければ、`workspace_names` と同名（末尾の `.001` などは無視）で未割当のものを割り当てて表示する。それもないときだけ `enter_operator` を 1 回実行する（既にあるのに呼ぶと `Maya-style.001` のように増える **[GUI 実測]**）。ワークスペースのタブから来た切替では何もしない。
+   - `entered` が偽なら `enter_operator` を呼ぶ。アドオン自身の確認画面はマウス位置に出るため、直前に `cursor_warp()` で中央へ移す。ワークスペースができて割り当てたら `entered` を真にする（確認画面を取り消した場合は偽のまま）。
+   - `entered` が真で `reenter_operator` があれば、そちらを呼ぶ。`reenter_prefs` は `{引数名: アドオンの Preferences の属性名}` で、今の値を引数に加える。確認画面が出ないので、マウスは動かさない。設定が読めなければ `enter_operator` に戻す。
 
 **失敗時**: 6 で失敗したら、今回入れたものを逆順に外して Blender プロファイルへ戻し（見た目は基準に Blender プロファイルの差分を重ねる）、エラーを `last_error` と UI に出す。例外でタイマーを止めない。
 **再入**: 実行中の要求は最後の 1 件だけ残す。
@@ -144,7 +146,7 @@ Blender の起動時と、本拡張を初めて有効にした直後に、"Choos
 
 **出さない場合**: background 実行、.blend を指定した起動（ワークスペースの割当に従い、未割当なら前回のプロファイル）、分離起動（指定のプロファイル）、File > New や Open（現プロファイルを維持）。メニューの "Choose Workspace…" からはいつでも開けます。
 
-**初回設定**: Profile が 1 つもなければ、有効なアドオンのうち `known.py` にあるものから Profile の案を示し、確認後に作ってから選択画面へ進む。該当がなければ Preferences への案内だけを出す。
+**初回設定**: 本拡張を有効にした直後に 1 回だけ出す（Esc で閉じた後や、該当がなかった後は、起動のたびに出さない。メニューからは開ける）。Profile が 1 つもなければ、有効なアドオンのうち `known.py` にあるものから Profile の案を示し、確認後に作ってから選択画面へ進む。該当がなければ Preferences への案内だけを出す。
 
 **起動ファイルとの関係**
 - 選択画面は `startup.blend` を**書き換えません**。Blender がいつもの起動ファイルを開いた後で切り替えます。
@@ -201,6 +203,8 @@ Nemo のように有効化だけでは何も変えず、ボタンを押して初
 |---|---|---|---|
 | `allset` | Maya | `allset.switch_mode(mode='MAYA')` | Maya-style |
 | `nemo_kit` | Nemo | `nemo_kit.start('INVOKE_DEFAULT')` | Motion |
+
+`nemo_kit` の `reenter_operator` は `nemo_kit.start('EXEC_DEFAULT', look=False)`、`reenter_prefs` は `{"keys": "after_keys"}`。Motion は `startup.blend` に残さないため、これがないと起動のたびに Nemo の確認画面が出て、Create を押すとキー設定が既定に戻ります **[GUI 実測]**。
 
 ## 10. UI
 
