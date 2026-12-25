@@ -13,11 +13,12 @@
 完了条件: 新しいコンテナで 2 つのスクリプトだけで環境が揃う。`docs/verification.md` に V2〜V7 の結果と画像がある。**V2〜V4 の結果で M1 の設計を確定するため、必ずここで止めてレビューを受ける。**
 
 ## M1 切替エンジン
-- `model.py`、`footprint.py`、`engine.py`、`appearance.py`、Profile の保存、最小限のメニュー、起動時の整理、無効化時の復帰
+- `model.py`、`footprint.py`、`engine.py`、`appearance.py`、`keymap_edits.py`、Profile の保存、最小限のメニュー、起動時の整理、無効化時の復帰
 
 完了条件（L2、5.2 と 5.3）
 - Maya ⇄ Nemo ⇄ Blender を 10 往復し、残留 0、ハンドラとキーの数が増えない
 - 両アドオンの設定とシーンのプロパティが残る
+- キー変更（変更 / 無効化 / 追加 / 削除）が、10 往復、無効のままの Preferences 保存、2 回の再起動の後も残る。Maya、Nemo、模擬の 3 つと、標準 operator に付けたキーで確認（L3。`v2_keymap.py` の 1〜3 を通す）
 - 模擬アドオン: register の例外で Blender プロファイルへ戻る。片付け漏れを検出する
 - Nemo の見た目を適用 → Maya で元のテーマ / フォント / Region Overlap に戻り、Nemo へ戻ると Nemo の見た目になる（L3 で Maya の Tool Box 列が崩れないことも画像で確認）
 - Shared のアドオンは一度も無効化されない
@@ -33,6 +34,7 @@
 - 起動 → 選択画面で Maya / Nemo / Blender を選ぶと、それぞれのプロファイルとワークスペースで始まる。Esc では Blender のまま始まる
 - "Always Start with This" の後の再起動では画面が出ず、そのプロファイルで始まる。.blend を指定した起動でも画面は出ない
 - 2 つのアドオンを入れた新規環境で本拡張を有効にすると、案内に従うだけで Maya / Nemo の Profile ができ、選択画面に進む
+- Splash を開いたまま実物の Maya / Nemo を選んでも正常に切り替わる。初回の Quick Setup が出る環境と、Preferences から本拡張を有効にした直後でも選択画面を操作できる
 - 選択画面の前後で startup.blend のハッシュが変わらない
 - 両プロファイルと Blender の画像を `docs/verification/` に置く
 
