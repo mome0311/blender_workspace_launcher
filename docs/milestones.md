@@ -23,6 +23,7 @@
 - 模擬アドオン: register の例外で Blender プロファイルへ戻る。片付け漏れを検出する
 - Nemo の見た目を適用 → Maya で元のテーマ / フォント / Region Overlap に戻り、Nemo へ戻ると Nemo の見た目になる（L3 で Maya の Tool Box 列が崩れないことも画像で確認）
 - Shared のアドオンは一度も無効化されない
+- 独自のショートカットがない。Blender / Maya / Nemo のどれからでも、トップバー右側かステータスバーのメニューをクリックして別の Profile へ切り替えられる（L3 実物）
 - Maya モードの使用中に初回設定をしても、Maya ⇄ Nemo を切り替えられる（L3 実物、5.2 / 5.3）
 - 未割当の Maya-style があるとき、増やさずにそれを割り当てて開く（L3 実物）
 - .blend を指定した起動で、ワークスペースの割当に合うプロファイルになる（L3）
@@ -31,10 +32,10 @@
 
 ## M2 起動時の選択、ワークスペース連動、UI
 - `startup.py`: 選択画面、"On Startup"、初回設定（design.md 7.1）。`known.py` の初期値もここで入れる
-- `watch.py`、割当の保存、ステータスバー / トップバー / ショートカット、Preferences 画面
+- `watch.py`、割当の保存、Preferences 画面（ショートカットは設けない）
 
 完了条件（L3）
-- "Maya-style" と "Motion" のタブを押すと切り替わる。保存して開き直しても同じ
+- Blender プロファイルで "Maya-style" と "Motion" のタブを押すと切り替わる。保存して開き直しても同じ
 - 各プロファイルで代表キー（Maya: W / E / R、Nemo: V / W / F9）が、そのアドオン単独のときと同じ operator を動かす
 - 起動 → 選択画面で Maya / Nemo / Blender を選ぶと、それぞれのプロファイルとワークスペースで始まる。Esc では Blender のまま始まる
 - "Always Start with This" の後の再起動では画面が出ず、そのプロファイルで始まる。.blend を指定した起動でも画面は出ない
