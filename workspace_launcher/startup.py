@@ -1,0 +1,162 @@
+"""起動時の選択画面と初回設定 (設計書 7.1)。"""
+import addon_utils
+import bpy
+
+from . import engine, known, model, store
+
+_items = []  # EnumProperty の文字列は参照を保つ必要がある
+
+
+def assigned(data):
+    """表示中のワークスペースに割り当てた Profile の id (知らない id は無視)。"""
+    windows = bpy.context.window_manager.windows
+    profile_id = windows[0].workspace.get(engine.WORKSPACE_KEY) if windows else None
+    return profile_id if profile_id and model.find(data, profile_id) else None
+
+
+def known_addons(data):
+    """有効で、まだどの Profile にも入っていない既知アドオン。[(module, info)]"""
+    managed = model.managed(data)
+    found = []
+    for module in bpy.context.preferences.addons.keys():
+        info = known.KNOWN.get(module.rsplit(".", 1)[-1])
+        if info and module not in managed and addon_utils.check(module)[1]:
+            found.append((module, info))
+    return found
+
+
+def create_profiles():
+    """既知アドオンの Profile を作り、Blender プロファイルにする。作った module の一覧を返す。"""
+    data = store.load()
+    found = known_addons(data)
+    for module, (name, operator, workspaces) in found:
+        model.add_profile(data, model.new_profile(name, [module], operator, workspaces))
+    if found:
+        engine.trust_loaded([m for m, _ in found])  # 一度も外していないので、そのまま記録できる
+        store.save(data)
+        engine.request(model.BLENDER, initial=True)
+    return [m for m, _ in found]
+
+
+def _dialog_window():
+    """Preferences から有効にした直後は、その手前のウィンドウに出す。"""
+    windows = bpy.context.window_manager.windows
+    for window in windows:
+        if window.screen.is_temporary and any(a.type == "PREFERENCES" for a in window.screen.areas):
+            return window
+    return windows[0]
+
+
+def open_dialog(operator):
+    """切替が終わってから、ウィンドウ中央にダイアログを出す。"""
+    def show():
+        if engine.busy_switching():
+            return 0.1
+        window = _dialog_window()
+        window.cursor_warp(window.width // 2, window.height // 2)
+        with bpy.context.temp_override(window=window):
+            getattr(bpy.ops.workspace_launcher, operator)("INVOKE_DEFAULT")
+        return None
+
+    bpy.app.timers.register(show, first_interval=0.1, persistent=True)
+
+
+def begin():
+    """起動時と、本拡張を有効にした直後に 1 回実行する。"""
+    if bpy.app.background:
+        return
+    data = store.load()
+    if not data["profiles"]:
+        if not bpy.data.filepath:
+            open_dialog("setup")
+        return
+    saved = model.find(data, data["active"]) or model.find(data, model.BLENDER)
+    engine.trust_loaded(saved.addons)  # 保存時に有効だった組は、キー変更が正しく載っている
+    data["restart"] = {}  # 再起動すると解消する
+    store.save(data)
+    target, ask, show = model.startup_target(data, bpy.data.filepath, assigned(data))
+    engine.request(target, initial=True, show=show)
+    if ask:
+        open_dialog("choose")
+
+
+def _profile_items(self, context):
+    _items.clear()
+    _items.extend((i, name, "") for i, name, _ in store.summary()["profiles"])
+    return _items
+
+
+class WorkspaceLauncherStartRow(bpy.types.PropertyGroup):
+    profile: bpy.props.StringProperty()
+    workspace: bpy.props.StringProperty(name="Start Workspace")
+
+
+class WORKSPACELAUNCHER_OT_choose(bpy.types.Operator):
+    bl_idname = "workspace_launcher.choose"
+    bl_label = "Choose Workspace"
+    bl_description = "作業を始めるプロファイルを選びます"
+
+    profile: bpy.props.EnumProperty(name="Profile", items=_profile_items)
+    always: bpy.props.BoolProperty(
+        name="Always Start with This", description="次の起動から、この画面を出さずにこのプロファイルで始めます")
+    rows: bpy.props.CollectionProperty(type=WorkspaceLauncherStartRow)
+
+    def invoke(self, context, event):
+        data = store.load()
+        self.rows.clear()
+        for profile in (*model.profiles(data), model.find(data, model.BLENDER)):
+            row = self.rows.add()
+            row.profile, row.workspace = profile.id, profile.start_workspace
+        last = data["last"] if model.find(data, data["last"]) else model.BLENDER
+        self.profile = last
+        self.always = False
+        return context.window_manager.invoke_props_dialog(self, width=360, confirm_text="Start")
+
+    def draw(self, context):
+        column = self.layout.column()
+        for row in self.rows:
+            split = column.split(factor=0.5)
+            split.prop_enum(self, "profile", row.profile)
+            split.prop_search(row, "workspace", bpy.data, "workspaces", text="")
+        column.separator()
+        column.prop(self, "always")
+
+    def execute(self, context):
+        data = store.load()
+        for entry in data["profiles"]:
+            row = next((r for r in self.rows if r.profile == entry["id"]), None)
+            if row:
+                entry["start_workspace"] = row.workspace
+        if self.always:
+            data["on_startup"] = self.profile
+        store.save(data)
+        engine.request(self.profile)
+        return {"FINISHED"}
+
+
+class WORKSPACELAUNCHER_OT_setup(bpy.types.Operator):
+    bl_idname = "workspace_launcher.setup"
+    bl_label = "Set Up Workspace Launcher"
+    bl_description = "有効なアドオンからプロファイルを作ります"
+
+    def invoke(self, context, event):
+        found = known_addons(store.load())
+        self.names = ", ".join(info[0] for _, info in found)
+        return context.window_manager.invoke_props_dialog(
+            self, width=420, confirm_text="Create" if found else "OK")
+
+    def draw(self, context):
+        column = self.layout.column()
+        if self.names:
+            column.label(text=f"次のプロファイルを作ります: {self.names}")
+        else:
+            column.label(text="対応する既知のアドオンが見つかりません。")
+            column.label(text="Preferences の Workspace Launcher でプロファイルを作ってください。")
+
+    def execute(self, context):
+        if create_profiles():
+            open_dialog("choose")
+        return {"FINISHED"}
+
+
+CLASSES = (WorkspaceLauncherStartRow, WORKSPACELAUNCHER_OT_choose, WORKSPACELAUNCHER_OT_setup)

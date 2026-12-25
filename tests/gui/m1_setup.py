@@ -36,13 +36,17 @@ def go(name):
 
 
 def scenario():
-    for mod in (L.LAUNCHER, L.MAYA, L.NEMO):
+    for mod in (L.MAYA, L.NEMO):
         addon_utils.enable(mod, default_set=True, handle_error=None)
     yield 2.0
     with bpy.context.temp_override(window=h.window()):
         bpy.ops.allset.switch_mode(mode="MAYA")
     yield 5.0
     h.window().workspace = bpy.data.workspaces["Layout"]
+    yield 1.0
+    addon_utils.enable(L.LAUNCHER, default_set=True, handle_error=None)
+    yield 3.0
+    h.key("ESC", 800, 450)  # M2 の初回設定の画面は使わず、operator で作る
     yield 1.0
     before = spaces()
     h.check("Maya-style" in before, "Maya モードで Maya-style がある")

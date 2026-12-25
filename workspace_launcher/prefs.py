@@ -1,6 +1,117 @@
+"""Preferences 画面: On Startup、Profile の一覧、アドオンの割当、最後のエラー。"""
 import bpy
 
-from . import store
+from . import engine, model, store
+
+_addon_items = []
+
+
+def _enabled_addons(self, context):
+    _addon_items.clear()
+    _addon_items.extend((m, m.rsplit(".", 1)[-1], m) for m in context.preferences.addons.keys()
+                        if m != __package__)
+    return _addon_items
+
+
+def _apply(data, released=()):
+    """編集を保存し、今のプロファイルの状態に合わせ直す。"""
+    if not model.find(data, data["active"]):
+        data["active"] = model.BLENDER
+    store.save(data)
+    engine.release(released)
+    if data["profiles"] or released:
+        engine.request(data["active"] or model.BLENDER, show=False)
+
+
+class WORKSPACELAUNCHER_OT_on_startup(bpy.types.Operator):
+    bl_idname = "workspace_launcher.on_startup"
+    bl_label = "On Startup"
+    bl_description = "起動時の動作を選びます"
+
+    value: bpy.props.StringProperty()
+
+    def execute(self, context):
+        data = store.load()
+        data["on_startup"] = self.value
+        store.save(data)
+        return {"FINISHED"}
+
+
+class WORKSPACELAUNCHER_OT_add_profile(bpy.types.Operator):
+    bl_idname = "workspace_launcher.add_profile"
+    bl_label = "Add Profile"
+    bl_description = "空のプロファイルを追加します"
+
+    name: bpy.props.StringProperty(name="Name", default="Profile")
+
+    def invoke(self, context, event):
+        return context.window_manager.invoke_props_dialog(self)
+
+    def execute(self, context):
+        data = store.load()
+        model.add_profile(data, model.new_profile(self.name, []))
+        store.save(data)
+        return {"FINISHED"}
+
+
+class WORKSPACELAUNCHER_OT_edit_profile(bpy.types.Operator):
+    bl_idname = "workspace_launcher.edit_profile"
+    bl_label = "Edit Profile"
+    bl_description = "プロファイルの削除、並べ替え、アドオンを外す操作です"
+
+    profile: bpy.props.StringProperty()
+    action: bpy.props.StringProperty()
+    value: bpy.props.StringProperty()
+
+    def execute(self, context):
+        data = store.load()
+        before = model.managed(data)
+        model.edit_profile(data, self.profile, self.action, self.value)
+        if self.action in ("up", "down"):
+            store.save(data)
+        else:
+            _apply(data, [a for a in before if a not in model.managed(data)])
+        return {"FINISHED"}
+
+
+class WORKSPACELAUNCHER_OT_rename_profile(bpy.types.Operator):
+    bl_idname = "workspace_launcher.rename_profile"
+    bl_label = "Rename Profile"
+    bl_description = "プロファイルの名前を変えます"
+
+    profile: bpy.props.StringProperty()
+    name: bpy.props.StringProperty(name="Name")
+
+    def invoke(self, context, event):
+        self.name = model.find(store.load(), self.profile).name
+        return context.window_manager.invoke_props_dialog(self)
+
+    def execute(self, context):
+        data = store.load()
+        model.edit_profile(data, self.profile, "rename", self.name)
+        store.save(data)
+        return {"FINISHED"}
+
+
+class WORKSPACELAUNCHER_OT_add_addon(bpy.types.Operator):
+    bl_idname = "workspace_launcher.add_addon"
+    bl_label = "Add Add-on"
+    bl_description = "このプロファイルで使うアドオンを追加します"
+    bl_property = "addon"
+
+    profile: bpy.props.StringProperty()
+    addon: bpy.props.EnumProperty(items=_enabled_addons)
+
+    def invoke(self, context, event):
+        context.window_manager.invoke_search_popup(self)
+        return {"FINISHED"}
+
+    def execute(self, context):
+        data = store.load()
+        engine.trust_loaded([self.addon] if self.addon not in model.managed(data) else [])
+        model.edit_profile(data, self.profile, "add_addon", self.addon)
+        _apply(data)
+        return {"FINISHED"}
 
 
 class WorkspaceLauncherPreferences(bpy.types.AddonPreferences):
@@ -11,11 +122,51 @@ class WorkspaceLauncherPreferences(bpy.types.AddonPreferences):
 
     def draw(self, context):
         layout = self.layout
-        summary = store.summary()
-        layout.operator("workspace_launcher.create_profiles")
+        data = store.load()  # Preferences を開いている間だけなので、全体を読む
+
+        layout.label(text="On Startup")
+        row = layout.row(align=True)
+        choices = [(model.ASK, "Ask"), (model.LAST, "Last Used"), (model.BLENDER, "Blender")]
+        choices += [(p.id, p.name) for p in model.profiles(data)]
+        for value, text in choices:
+            row.operator("workspace_launcher.on_startup", text=text,
+                         depress=data["on_startup"] == value).value = value
+
+        layout.separator()
+        layout.label(text="Profiles")
+        self._switch_button(layout, data, model.find(data, model.BLENDER))
+        for profile in model.profiles(data):
+            box = layout.box()
+            head = box.row()
+            self._switch_button(head, data, profile)
+            head.operator("workspace_launcher.rename_profile", text="", icon="GREASEPENCIL").profile = profile.id
+            for action, icon in (("up", "TRIA_UP"), ("down", "TRIA_DOWN"), ("remove", "X")):
+                op = head.operator("workspace_launcher.edit_profile", text="", icon=icon)
+                op.profile, op.action = profile.id, action
+            for addon in profile.addons:
+                line = box.row()
+                missing = addon not in context.preferences.addons.keys()
+                note = " (Not enabled in Preferences)" if missing else ""
+                if addon in data["restart"]:
+                    note += " (Restart Required)"
+                if data["unapplied"].get(addon):
+                    note += " (Keymap edits not applied)"
+                line.label(text=addon + note, icon="PLUGIN")
+                op = line.operator("workspace_launcher.edit_profile", text="", icon="REMOVE")
+                op.profile, op.action, op.value = profile.id, "remove_addon", addon
+            box.operator("workspace_launcher.add_addon", icon="ADD").profile = profile.id
         row = layout.row()
-        for profile_id, name, note in summary["profiles"]:
-            icon = "CHECKMARK" if profile_id == summary["active"] else "BLANK1"
-            row.operator("workspace_launcher.switch", text=name + note, icon=icon).profile = profile_id
-        if summary["error"]:
-            layout.label(text=summary["error"], icon="ERROR")
+        row.operator("workspace_launcher.add_profile", icon="ADD")
+        row.operator("workspace_launcher.create_profiles")
+        if data["error"]:
+            layout.label(text=data["error"], icon="ERROR")
+
+    @staticmethod
+    def _switch_button(layout, data, profile):
+        icon = "CHECKMARK" if profile.id == data["active"] else "BLANK1"
+        layout.operator("workspace_launcher.switch", text=profile.name, icon=icon).profile = profile.id
+
+
+CLASSES = (WORKSPACELAUNCHER_OT_on_startup, WORKSPACELAUNCHER_OT_add_profile,
+           WORKSPACELAUNCHER_OT_edit_profile, WORKSPACELAUNCHER_OT_rename_profile,
+           WORKSPACELAUNCHER_OT_add_addon, WorkspaceLauncherPreferences)

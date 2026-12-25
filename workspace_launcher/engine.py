@@ -18,6 +18,8 @@ _job = None
 _trusted = set()     # キー変更が Blender 側に正しく載っているアドオン
 _inactive = {}       # addon -> 有効化する前に無効だった標準キー
 on_switched = None   # 切替の後に呼ぶ (メニューの追記し直し)
+free_workspace = ""  # 直前に表示していた未割当のワークスペース (watch が更新する)
+_retry_initial = False   # 中止した initial は、次の要求に引き継ぐ
 
 
 def is_loaded(addon):
@@ -39,7 +41,7 @@ def request(profile_id, initial=False, show=True):
     対象だけを入れ直す。まだ実行していない initial は、後の要求に引き継ぐ。
     """
     global _pending
-    if _pending and _pending[1]:
+    if _retry_initial or (_pending and _pending[1]):
         initial = True
     _pending = (profile_id, initial, show)
     if not bpy.app.timers.is_registered(_tick):
@@ -53,8 +55,11 @@ def run(profile_id, initial=False):
 
 
 def stop():
-    global _pending, _job
+    global _pending, _job, _retry_initial
     _pending = _job = None
+    _retry_initial = False
+    _inactive.clear()  # モジュールは残るため、入れ直しの後に誤った残留を出さないようにする
+    _trusted.clear()
     if bpy.app.timers.is_registered(_tick):
         bpy.app.timers.unregister(_tick)
 
@@ -71,7 +76,7 @@ def _tick():
         pass
     except Exception as e:  # 例外でタイマーを止めない
         traceback.print_exc()
-        _report(f"Switch failed: {e}")
+        _fall_back(f"Switch failed: {e}")
     _job = None
     return 0.01 if _pending else None
 
@@ -81,6 +86,21 @@ def _report(message):
     data["error"] = message
     store.save(data)
     print("Workspace Launcher:", message)
+
+
+def _fall_back(message):
+    """想定外の例外の後は、Blender プロファイルに確定させる。"""
+    data = store.load()
+    try:
+        for addon in reversed([a for a in model.managed(data) if is_loaded(a)]):
+            _disable(data, addon)
+        if data["base"]:
+            appearance.apply(model.overlay(data["base"], data["blender_appearance"]))
+        data["active"] = model.BLENDER
+    except Exception:
+        traceback.print_exc()
+    data["error"] = message
+    store.save(data)
 
 
 def _operator_busy(managed):
@@ -120,7 +140,7 @@ def _disable(data, addon):
     standard = data["owned"].get(addon, [])
     left = footprint.leftovers(addon, own, standard, _inactive.pop(addon, None))
     if left or errors:
-        footprint.clean(addon, own, standard)
+        footprint.clean(addon, own)
         reason = [repr(e) for e in errors] + left
         data["restart"][addon] = reason[:20]
         print("Workspace Launcher: 残留", addon, reason[:20])
@@ -181,6 +201,7 @@ def _remove_revived_tools(before):
 
 
 def _switch(target_id, initial=False, show=True):
+    global _retry_initial
     data = store.load()
     target = model.find(data, target_id)
     if target is None:
@@ -191,6 +212,7 @@ def _switch(target_id, initial=False, show=True):
     waited = 0.0
     while _operator_busy(managed):
         if waited >= 5.0:
+            _retry_initial = initial
             _report("Finish the current operation first")
             return
         waited += 0.2
@@ -252,6 +274,9 @@ def _switch(target_id, initial=False, show=True):
     if failed or active != target.id:
         appearance.apply(model.overlay(data["base"], target.appearance))
     data["active"] = target.id
+    if not initial and not failed:
+        data["last"] = target.id
+    _retry_initial = False
     store.save(data)
     if on_switched:
         on_switched()
@@ -285,31 +310,29 @@ def _show_workspace(profile):
         existing[0][WORKSPACE_KEY] = profile.id  # 前からあるものは割り当てて使う
         window.workspace = existing[0]
     elif profile.enter_operator:
-        before = {w.name for w in spaces}
         idname, context, kwargs = model.parse_call(profile.enter_operator)
         module, name = idname.split(".")
+        # アドオン自身の確認画面はマウス位置に出るため、画面の中央で開く
+        window.cursor_warp(window.width // 2, window.height // 2)
         with bpy.context.temp_override(window=window):
             getattr(getattr(bpy.ops, module), name)(context, **kwargs)
-        _assign_new(profile.id, before)
     elif window.workspace.get(WORKSPACE_KEY) not in (None, profile.id):
-        free = next((w for w in spaces if WORKSPACE_KEY not in w), None)
+        free = [w for w in (spaces.get(free_workspace), spaces.get("Layout"), *spaces)
+                if w and WORKSPACE_KEY not in w]
         if free:
-            window.workspace = free
+            window.workspace = free[0]
 
 
-def _assign_new(profile_id, before):
-    """enter_operator が (タイマーで後から) 作るワークスペースを 60 秒間割り当てる。"""
-    end = time.monotonic() + 60.0
-
-    def assign():
-        if time.monotonic() > end or store.load()["active"] != profile_id:
-            return None
-        for workspace in bpy.data.workspaces:
-            if workspace.name not in before and WORKSPACE_KEY not in workspace:
-                workspace[WORKSPACE_KEY] = profile_id
-        return 0.25
-
-    bpy.app.timers.register(assign, first_interval=0.25)
+def release(addons):
+    """どの Profile にも入らなくなったアドオンを有効に戻す。"""
+    data = store.load()
+    managed = model.managed(data)
+    back = [a for a in addons if a not in managed and not is_loaded(a)
+            and a in bpy.context.preferences.addons.keys()]
+    for addon in back:
+        _call(addon_utils.enable, addon)
+    keymap_edits.apply({a: data["edits"].get(a, []) for a in back if is_loaded(a)})
+    _trusted.update(back)
 
 
 def restore_all():

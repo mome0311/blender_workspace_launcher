@@ -119,3 +119,56 @@ def test_failure_keeps_blender_look(wl, ids):
     for name in ("maya", "blender"):
         engine.run(ids[name])
     assert list(theme.view_3d.grid) == [0.0, 1.0, 0.0, 1.0]
+
+
+def test_cancelled_initial_goes_to_next_request(wl, ids, monkeypatch):
+    engine, store = wl["engine"], wl["store"]
+    engine.run(ids["maya"])
+    monkeypatch.setattr(engine, "_operator_busy", lambda managed: True)
+    engine.run(ids["nemo"], initial=True)  # 5 秒で中止する
+    assert store.load()["active"] == ids["maya"] and MAYA in loaded() and NEMO not in loaded()
+    assert store.load()["error"] == "Finish the current operation first"
+    monkeypatch.undo()
+    engine.request(ids["nemo"])
+    assert engine._pending[1]  # initial を引き継ぐ
+    engine.stop()
+    assert not engine._inactive and not engine._trusted
+    engine.trust_loaded([MAYA])
+
+
+def test_exception_settles_to_blender(wl, ids, monkeypatch):
+    engine, store = wl["engine"], wl["store"]
+    engine.run(ids["maya"])
+
+    def fail(*_):
+        raise RuntimeError("boom")
+
+    monkeypatch.setattr(engine, "_apply", fail)
+    engine.request(ids["nemo"])
+    while engine.busy_switching():
+        engine._tick()
+    data = store.load()
+    assert data["active"] == ids["blender"] and loaded() == {SHARED}
+    assert data["error"].startswith("Switch failed")
+    engine.stop()
+
+
+def test_preferences_edits(wl, ids):
+    engine, store, model = wl["engine"], wl["store"], wl["model"]
+    engine.run(ids["blender"])
+    ops = bpy.ops.workspace_launcher
+
+    def settle():
+        while engine.busy_switching():
+            engine._tick()
+
+    ops.add_profile(name="Extra")
+    extra = model.profiles(store.load())[-1].id
+    ops.add_addon(profile=extra, addon=SHARED)  # 管理対象になり、Blender プロファイルでは外れる
+    settle()
+    assert SHARED not in loaded()
+    ops.edit_profile(profile=extra, action="remove")  # どこにも入らなくなったので戻る
+    settle()
+    assert SHARED in loaded() and model.find(store.load(), extra) is None
+    assert store.load()["error"] == ""
+    engine.stop()

@@ -1,6 +1,7 @@
 """L3 で本拡張を操作する共通処理。"""
 import importlib
 import os
+import sys
 
 import addon_utils
 import bpy
@@ -33,6 +34,7 @@ def install(enter=("Maya", "Nemo")):
     for name, mod, key in (("Maya", MAYA, "allset"), ("Nemo", NEMO, "nemo_kit")):
         operator = known[key][1] if name in enter and REAL else ""
         model.add_profile(data, model.new_profile(name, [mod], operator, known[key][2]))
+    data["on_startup"] = model.LAST  # 選択画面を出さない (m2_startup.py で確認する)
     store.save(data)
     module("engine").trust_loaded([MAYA, NEMO])
 
@@ -54,3 +56,11 @@ def switch(name):
 def save_prefs():
     bpy.context.preferences.is_dirty = True
     bpy.ops.wm.save_userpref()
+
+
+def started():
+    """install() の後、起動処理が終わるまで待つ。長い処理の後は yield の時間が当てにならない。"""
+    for _ in range(200):
+        yield 0.1
+        if sys.modules[LAUNCHER]._started and not module("engine").busy_switching():
+            break

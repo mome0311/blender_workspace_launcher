@@ -1,8 +1,7 @@
 """最小限のメニュー (M2 で拡充する)。独自のショートカットは設けない。"""
-import addon_utils
 import bpy
 
-from . import engine, known, model, store
+from . import engine, model, startup, store
 
 
 class WORKSPACELAUNCHER_OT_switch(bpy.types.Operator):
@@ -23,21 +22,50 @@ class WORKSPACELAUNCHER_OT_create_profiles(bpy.types.Operator):
     bl_description = "有効なアドオンから既知のものを選び、プロファイルを作ります"
 
     def execute(self, context):
-        data = store.load()
-        managed = model.managed(data)
-        added = []
-        for module in context.preferences.addons.keys():
-            info = known.KNOWN.get(module.rsplit(".", 1)[-1])
-            if info and module not in managed and addon_utils.check(module)[1]:
-                model.add_profile(data, model.new_profile(info[0], [module], info[1], info[2]))
-                added.append(module)
-        if not added:
+        if not startup.create_profiles():
             self.report({"INFO"}, "No known add-on found")
             return {"CANCELLED"}
-        engine.trust_loaded(added)  # 一度も外していないので、キー変更はそのまま記録できる
-        store.save(data)
-        engine.request(model.BLENDER, initial=True)
         return {"FINISHED"}
+
+
+class WORKSPACELAUNCHER_OT_assign(bpy.types.Operator):
+    bl_idname = "workspace_launcher.assign"
+    bl_label = "Profile for This Workspace"
+    bl_description = "表示中のワークスペースに使うプロファイルを割り当てます (空なら割当なし)"
+
+    profile: bpy.props.StringProperty()
+
+    def execute(self, context):
+        workspace = context.window.workspace
+        if self.profile:
+            workspace[engine.WORKSPACE_KEY] = self.profile
+        elif engine.WORKSPACE_KEY in workspace:
+            del workspace[engine.WORKSPACE_KEY]
+        return {"FINISHED"}
+
+
+class WORKSPACELAUNCHER_OT_auto_switch(bpy.types.Operator):
+    bl_idname = "workspace_launcher.auto_switch"
+    bl_label = "Auto Switch with Workspace"
+    bl_description = "割り当てたワークスペースを表示したら、プロファイルを切り替えます"
+
+    def execute(self, context):
+        data = store.load()
+        data["auto_switch"] = not data["auto_switch"]
+        store.save(data)
+        return {"FINISHED"}
+
+
+class WORKSPACELAUNCHER_MT_assign(bpy.types.Menu):
+    bl_label = "Profile for This Workspace"
+
+    def draw(self, context):
+        current = context.window.workspace.get(engine.WORKSPACE_KEY, "")
+        rows = [("", "None", ""), *store.summary()["profiles"]]
+        for profile_id, name, _ in rows:
+            icon = "CHECKMARK" if profile_id == current else "BLANK1"
+            self.layout.operator(
+                "workspace_launcher.assign", text=name, icon=icon).profile = profile_id
 
 
 class WORKSPACELAUNCHER_MT_profiles(bpy.types.Menu):
@@ -49,14 +77,26 @@ class WORKSPACELAUNCHER_MT_profiles(bpy.types.Menu):
             icon = "CHECKMARK" if profile_id == summary["active"] else "BLANK1"
             self.layout.operator(
                 "workspace_launcher.switch", text=name + note, icon=icon).profile = profile_id
+        layout = self.layout
+        layout.separator()
+        layout.operator("workspace_launcher.choose", text="Choose Workspace…")
+        layout.menu("WORKSPACELAUNCHER_MT_assign")
+        layout.operator("workspace_launcher.auto_switch",
+                        icon="CHECKBOX_HLT" if summary.get("auto_switch", True) else "CHECKBOX_DEHLT")
+        layout.operator("preferences.addon_show", text="Preferences…").module = __package__
         if summary["error"]:
-            self.layout.label(text=summary["error"], icon="ERROR")
+            layout.separator()
+            layout.label(text=summary["error"], icon="ERROR")
+
+
+def _draw_window_menu(self, context):
+    self.layout.operator("workspace_launcher.choose", text="Choose Workspace…")  # F3 でも探せる
 
 
 def _draw_menu(layout):
     summary = store.summary()
     name = next((n for i, n, _ in summary["profiles"] if i == summary["active"]), "Launcher")
-    layout.menu("WORKSPACELAUNCHER_MT_profiles", text=name)
+    layout.menu("WORKSPACELAUNCHER_MT_profiles", text=name, icon="WORKSPACE")
 
 
 def draw_statusbar(self, context):
@@ -75,7 +115,7 @@ def _menu_targets():
 
 def add_menus():
     """メニューの追記がなければ足す。他アドオンが draw を置き換えている間は包まない。"""
-    for header, function in _menu_targets():
+    for header, function in (*_menu_targets(), (bpy.types.TOPBAR_MT_window, _draw_window_menu)):
         draw = header.draw
         funcs = getattr(draw, "_draw_funcs", None)
         if funcs is None and not draw.__module__.startswith("bl_ui"):
@@ -85,9 +125,11 @@ def add_menus():
 
 
 def remove_menus():
+    bpy.types.TOPBAR_MT_window.remove(_draw_window_menu)
     for header, function in _menu_targets():
         header.remove(function)
 
 
 CLASSES = (WORKSPACELAUNCHER_OT_switch, WORKSPACELAUNCHER_OT_create_profiles,
-           WORKSPACELAUNCHER_MT_profiles)
+           WORKSPACELAUNCHER_OT_assign, WORKSPACELAUNCHER_OT_auto_switch,
+           WORKSPACELAUNCHER_MT_assign, WORKSPACELAUNCHER_MT_profiles)

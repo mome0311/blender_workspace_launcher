@@ -11,7 +11,7 @@ import launcher as L
 
 def scenario():
     L.install()
-    yield 1.0
+    yield from L.started()
     yield from L.switch("Nemo")
     h.window().workspace[L.module("engine").WORKSPACE_KEY] = L.profile_id("Nemo")
     path = os.path.join(os.environ["BLENDER_USER_RESOURCES"], "nemo.blend")

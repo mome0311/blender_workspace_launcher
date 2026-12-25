@@ -6,6 +6,7 @@ import uuid
 from dataclasses import asdict, dataclass, field
 
 BLENDER = "blender"
+ASK, LAST = "ask", "last"   # on_startup の値。それ以外は Profile の id
 
 
 @dataclass
@@ -26,7 +27,8 @@ def new_profile(name, addons, enter_operator="", workspace_names=()):
 
 def empty_data():
     return {"profiles": [], "active": "", "edits": {}, "owned": {}, "base": {},
-            "blender_appearance": {}, "restart": {}, "unapplied": {}, "error": ""}
+            "blender_appearance": {}, "restart": {}, "unapplied": {}, "error": "",
+            "on_startup": ASK, "last": "", "auto_switch": True}
 
 
 def loads(text):
@@ -109,4 +111,43 @@ def summary(data):
         if any(data["unapplied"].get(a) for a in profile.addons):
             note += " (Keymap edits not applied)"
         rows.append([profile.id, profile.name, note])
-    return {"profiles": rows, "active": data["active"], "error": data["error"]}
+    return {"profiles": rows, "active": data["active"], "error": data["error"],
+            "auto_switch": data["auto_switch"]}
+
+
+def startup_target(data, filepath, assigned):
+    """起動時の行き先と動作。(profile_id, 選択画面を出すか, ワークスペースを開くか)
+
+    .blend を指定した起動では選択画面を出さず、割当 (なければ前回) に合わせる。
+    """
+    last = data["last"] or data["active"]
+    last = last if find(data, last) else BLENDER
+    if filepath:
+        return assigned or last, False, False
+    mode = data["on_startup"]
+    if mode == LAST:
+        return last, False, True
+    if mode != ASK and find(data, mode):
+        return mode, False, True
+    return BLENDER, True, False
+
+
+def edit_profile(data, profile_id, action, value=""):
+    """Profile の一覧の編集。action: remove / up / down / rename / add_addon / remove_addon"""
+    rows = data["profiles"]
+    index = next(i for i, p in enumerate(rows) if p["id"] == profile_id)
+    row = rows[index]
+    if action == "remove":
+        del rows[index]
+        if data["on_startup"] == profile_id:
+            data["on_startup"] = ASK
+    elif action in ("up", "down"):
+        other = index + (-1 if action == "up" else 1)
+        if 0 <= other < len(rows):
+            rows[index], rows[other] = rows[other], row
+    elif action == "rename" and value:
+        row["name"] = value
+    elif action == "add_addon" and value and value not in row["addons"]:
+        row["addons"].append(value)
+    elif action == "remove_addon" and value in row["addons"]:
+        row["addons"].remove(value)

@@ -55,3 +55,32 @@ def test_workspace_names_and_summary():
     d["restart"] = {"a": ["x"]}
     assert [r[1:] for r in model.summary(d)["profiles"]] == [
         ["Blender", ""], ["A", " (Restart Required)"], ["B", ""]]
+
+
+def test_startup_target():
+    d = data()
+    a, b = [p.id for p in model.profiles(d)]
+    d["last"] = a
+    assert model.startup_target(d, "", None) == (model.BLENDER, True, False)
+    assert model.startup_target(d, "x.blend", None) == (a, False, False)
+    assert model.startup_target(d, "x.blend", b) == (b, False, False)
+    d["on_startup"] = model.LAST
+    assert model.startup_target(d, "", b) == (a, False, True)
+    d["on_startup"] = b
+    assert model.startup_target(d, "", None) == (b, False, True)
+    d["on_startup"] = "gone"
+    assert model.startup_target(d, "", None) == (model.BLENDER, True, False)
+
+
+def test_edit_profile():
+    d = data()
+    a, b = [p.id for p in model.profiles(d)]
+    d["on_startup"] = b
+    model.edit_profile(d, b, "up")
+    assert [p.id for p in model.profiles(d)] == [b, a]
+    model.edit_profile(d, a, "add_addon", "c")
+    model.edit_profile(d, a, "remove_addon", "a")
+    model.edit_profile(d, a, "rename", "Z")
+    model.edit_profile(d, b, "remove")
+    assert [(p.name, p.addons) for p in model.profiles(d)] == [("Z", ["shared", "c"])]
+    assert d["on_startup"] == model.ASK

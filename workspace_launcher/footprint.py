@@ -79,12 +79,15 @@ def leftovers(addon, own, standard, inactive_before):
     return found
 
 
-def clean(addon, own, standard):
-    """所有が確定したキー項目とハンドラだけを掃除する。draw は書き換えない。"""
+def clean(addon, own):
+    """所有が確定したキー項目とハンドラだけを掃除する。draw は書き換えない。
+
+    標準 operator のキーは、Shared のアドオンが後から同じものを足した可能性があるので消さない。
+    """
     for _, handlers, fn in list(_handlers()):
         if owns(addon, _module(fn)) and fn in handlers:
             handlers.remove(fn)
-    for km, item in list(_addon_keys(own, set(standard))):
+    for km, item in list(_addon_keys(own, set())):
         km.keymap_items.remove(item)
 
 

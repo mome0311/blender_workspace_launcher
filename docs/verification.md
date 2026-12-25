@@ -189,3 +189,45 @@ BLENDER=$PWD/.tools/blender-5.3/blender tests/gui/run.sh ...   # 5.3 本体
 `nemo=1568,12,1531,57 maya=1448,886,1480,862 blender=1564,888,1532,821`
 
 P3 の 3 件は M2 で対応します。
+
+## M2 起動時の選択、ワークスペース連動、UI
+
+Blender 5.2.6 LTS と 5.3.1、実物の Maya / Nemo (固定コミット)、Xvfb 上の L3。L2 は bpy 5.2.6 / 5.3.1 で 16 件が通ります。
+
+| 完了条件 | 結果 | シナリオ |
+| --- | --- | --- |
+| Blender プロファイルで "Maya-style" / "Motion" のタブを押すと切り替わる。保存して開き直しても同じ | OK | `m2_tabs.py launcher` |
+| 代表キー (Maya: W/E/R、Nemo: V/W/F9) が単独時と同じ | OK。F9 はレイヤーのキーの補間の変化で比較 | `m2_tabs.py` |
+| 起動 → 選択画面で選んだプロファイルで始まる。Esc は Blender のまま | OK | `m2_startup.py first/esc/always` |
+| "Always Start with This" の次の起動と、.blend 指定の起動では画面が出ない | OK | `m2_startup.py auto/blend` |
+| 案内に従うだけで Maya / Nemo の Profile ができ、選択画面に進む | OK。Preferences を開いて有効にした直後も OK | `m2_startup.py first/prefs` |
+| Maya の Welcome が出ても操作不能にならない | OK (Maya を選んだ後に W/E/R が動く) | `m2_startup.py first` |
+| Splash を開いたままでも選択できる | OK | `m2_startup.py always` |
+| startup.blend のハッシュが変わらない | OK | `m2_startup.py` |
+| レンダー中の切替要求は 5 秒で中止し、アドオンを変えない | OK (Cycles のレンダー中) | `m2_ui.py` |
+| 割当、Auto Switch の ON/OFF、複製したワークスペースへの割当 | OK | `m2_ui.py` |
+| 本拡張を入れ直しても Nemo に Restart Required が付かない | OK | `m2_reinstall.py` |
+
+画像: `docs/verification/m2_*.png` (初回設定、選択画面、Maya、Nemo、メニュー、Preferences)。
+
+### M1 の P3
+
+- 切替中の想定外の例外は Blender プロファイルに確定させる (L2)
+- Blender プロファイルの行き先は、直前に使った未割当のワークスペース、次に Layout
+- 残留の掃除では標準 operator のキーを削除せず、報告だけにする
+- 本拡張の無効化で、有効化前のキーの記録を消す (L2、L3)
+- 中止した起動時の整理は、次の要求に引き継ぐ (L2)
+- 右上と右下のメニューにアイコンを付ける
+
+### 分かったこと
+
+- Maya モードのトップバーにはワークスペースのタブがないため、Maya から他へはメニューで切り替えます。
+- Nemo の "Motion" は startup.blend に保存しないので、Nemo で起動するたびに Nemo 自身の確認画面が出ます (Nemo の "Always start this way" を使わない場合)。画面の中央に出るようにしました。
+- 選択画面は、ポインタが "Start Workspace" の欄にある状態で Enter を押すと、Start ではなく欄が開きます (Blender の標準の動き)。
+
+### 未実施
+
+- 複数ウィンドウでの監視 (最後に変わったウィンドウに合わせる)
+- メニューの "Choose Workspace…" / "Profile for This Workspace" と、F3 検索からのクリック操作 (operator は直接呼んで確認)
+- Preferences のボタンのクリック (追加・アドオンの割当・削除は L2 で operator を確認。名前の変更と並べ替えは model の L1 のみ)
+- 実機の GPU / 高 DPI での、ダイアログの位置

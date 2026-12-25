@@ -35,6 +35,7 @@ def go(name):
 
 def scenario():
     L.install()
+    yield from L.started()
     addon_utils.enable(SHARED, default_set=True)
     yield 1.0
     yield from go("blender")
@@ -43,7 +44,7 @@ def scenario():
     base = appearance()
     h.screenshot("m1_maya_first")
     yield from go("Nemo")
-    h.key("RET")  # Nemo の確認ダイアログ (Créer)
+    h.key("RET", 800, 450)  # Nemo の確認ダイアログ (画面の中央に出る)
     yield 10.0
     h.check(h.window().workspace.name.startswith("Motion"), "enter_operator で Motion が開く")
     look = appearance()
