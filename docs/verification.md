@@ -13,6 +13,7 @@
 | V4 | 未実施 | 実物が必要 |
 | V5 | OK (模擬) | ステータスバー追記と Ctrl+Alt+Shift+W は、両方の状態で使える。標準キーとの重複なし |
 | V6 | 未実施 | 実物が必要 |
+| V7 | OK (模擬) | 起動直後のタイマーからダイアログを出せる。表示位置の指定が必要 |
 
 ## V2: キー設定の変更
 
@@ -44,6 +45,22 @@ M1 への提案 (未検証): 無効化の**前**に、そのアドオンのキ�
 
 `v5_menu.py`。画像: [Maya 役](verification/v5_wl_mock_maya.png)、[Nemo 役](verification/v5_wl_mock_nemo.png)、[トップバー置換時のステータスバー](verification/v5_wl_mock_nemo_bars.png)
 
+## V7: 起動時の選択ダイアログ
+
+`v7_dialog.py` と `wl_mock_chooser`。Preferences で有効なアドオンの `register` からタイマーを登録し、`invoke_props_dialog` を呼びました。
+
+| 確認 | Splash 有効 | Splash 無効 |
+|---|---|---|
+| タイマー 0 秒 / 1 秒で表示される | OK | OK |
+| Enter で Start | OK | OK |
+| Esc で Cancel | OK (Splash は残り、2 回目の Esc で閉じる) | OK |
+| クリックで項目を選んで Start | OK (ダイアログが Splash の上に出る) | OK |
+
+- ダイアログはマウス位置に出ます。位置が画面の隅 (起動直後の 0,0) だと、**Start / Cancel ボタンが見えません** ([画像](verification/v7_dialog_corner.png))。呼び出しの前に `window.cursor_warp()` で中央へ移すと、0.1 秒後の表示でも全体が中央に出ました。
+- 両立するため、7.1 の代替案 (`WM_MT_splash` への追記) は不要と考えます。
+- Start の後も Splash は開いたままです ([重なった状態の画像](verification/v7_dialog_splash.png))。
+- 未確認: 実機 (Windows / macOS) の `cursor_warp`、初回起動の Quick Setup 画面との重なり、Preferences 画面から本拡張を有効にした直後の表示、Splash を開いたままの実物アドオンの切り替え。
+
 ## 設計に反映してほしい点
 
 - **トップバーの再描画** (5 章の手順 7): `screen.areas` の `tag_redraw` はトップバーに届かず、`draw` が戻っても古い表示が残ります。`redraw_timer` でも変わりませんでした。`preferences.view.ui_scale` の再代入で更新できます (`is_dirty` は元に戻す)。
@@ -58,6 +75,13 @@ tests/gui/run.sh tests/gui/v3_modes.py       # OK
 tests/gui/run.sh tests/gui/v5_menu.py        # OK
 tests/gui/run.sh tests/gui/v2_keymap.py 1    # FAILED (上記 V2)
 tests/gui/run.sh tests/gui/v2_probe.py plain # 記録のみ。再起動をまたぐ条件は WSL_USER_RESOURCES を共有
+
+# V7 (記録のみ)。prep-on / prep-off で Splash を保存してから、同じ設定で実行する
+export WSL_USER_RESOURCES=$(mktemp -d)
+tests/gui/run.sh tests/gui/v7_dialog.py prep-on
+WSL_CHOOSE_DELAY=1 tests/gui/run.sh tests/gui/v7_dialog.py enter
+WSL_CHOOSE_DELAY=2 tests/gui/run.sh tests/gui/v7_dialog.py center 675,442 755,343
+WSL_WARP=1 WSL_CHOOSE_DELAY=0.1 tests/gui/run.sh tests/gui/v7_dialog.py look
 ```
 
 画像の出力先は `tests/gui/out/` (git 管理外) で、レビュー用の画像だけ `docs/verification/` に置いています。

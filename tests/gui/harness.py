@@ -78,10 +78,11 @@ def _finish(status):
     os._exit(0 if status == "ok" else 1)
 
 
-def run(scenario):
+def run(scenario, close_splash=True):
     def all_steps():
-        key("ESC")  # 起動時の Splash を閉じる
-        yield 1.0
+        if close_splash:
+            key("ESC")  # 起動時の Splash を閉じる
+            yield 1.0
         yield from scenario()
 
     steps = all_steps()
