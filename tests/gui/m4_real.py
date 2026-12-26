@@ -1,7 +1,8 @@
 """M4: 実物の 2 つを Analyze し、判定と、元の状態に戻ることを確かめる (WSL_REAL=1)。
 
-引数: fresh = 入れた直後 (Maya モードも Nemo のテーマも未使用)。判定されないことを記録する。
-      used  = 両方を使った後。両方が "Customizes Workspace" になる。
+引数: fresh = 入れた直後 (Maya モードも Nemo のテーマも未使用)。
+      used  = 両方を使った後。
+      どちらも 2 つが "Customizes Workspace" になり、付属の Node Wrangler と Rigify はならない。
 """
 import os
 import sys
@@ -13,10 +14,10 @@ import harness as h
 import launcher as L
 
 
-def analyze(expected):
+def analyze(expected, addons=(L.MAYA, L.NEMO)):
     engine, store = L.module("engine"), L.module("store")
     appearance, footprint = L.module("appearance"), L.module("footprint")
-    for addon in (L.MAYA, L.NEMO):
+    for addon in addons:
         name = addon.rsplit(".", 1)[-1]
         was, look, counts = engine.is_loaded(addon), appearance.capture(), footprint.counts()
         out = []
@@ -29,9 +30,21 @@ def analyze(expected):
         h.log(name, "loaded", was, "reasons", out and out[0][0], "workspaces", out and out[0][1])
         h.check(out and out[0][0] is not None and bool(out[0][0]) is expected,
                 f"{name}: 判定は {expected}")
-        h.check(not data["error"] and not data["restart"], f"{name}: エラーと残留がない {data['error']}")
+        left = [a for a in data["restart"] if a in (L.MAYA, L.NEMO)]  # 付属は残ることがある
+        h.log(name, "restart", list(data["restart"]))
+        h.check(not data["error"] and not left, f"{name}: エラーと残留がない {data['error']}")
         h.check(engine.is_loaded(addon) == was and appearance.capture() == look
                 and footprint.counts() == counts, f"{name}: 有効・見た目・キー数が元のまま")
+
+
+BUNDLED = ("node_wrangler", "rigify")
+
+
+def bundled():
+    for addon in BUNDLED:
+        addon_utils.enable(addon, default_set=True, handle_error=None)
+    yield 1.0
+    yield from analyze(False, BUNDLED)
 
 
 def scenario():
@@ -42,7 +55,8 @@ def scenario():
         yield 3.0
         h.key("ESC", 800, 450)
         yield 1.0
-        yield from analyze(False)
+        yield from analyze(True)
+        yield from bundled()
         return
     L.install()
     yield from L.started()
@@ -61,6 +75,10 @@ def scenario():
     yield from L.switch("Maya")
     yield 3.0
     yield from analyze(True)          # Maya を使っている状態
+    yield from L.switch("Nemo")
+    yield 3.0
+    yield from analyze(True)          # Nemo を使っている状態
+    yield from bundled()
     yield from L.switch("Nemo")
     yield 3.0
     h.check(not L.module("store").load()["error"], "Analyze の後も切り替えられる")

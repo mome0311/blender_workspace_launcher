@@ -97,7 +97,9 @@ class WORKSPACELAUNCHER_OT_classify(bpy.types.Operator):
             return {"CANCELLED"}
         self.addon, self.reasons, _ = _result
         self.managed = self.addon in model.managed(store.load())
-        self.name = title(self.addon)
+        info = known.KNOWN.get(self.addon.rsplit(".", 1)[-1])
+        self.name = info[0] if info else title(self.addon)
+        self.restart = self.addon in store.load()["restart"]
         self.action = "NEW" if self.reasons and not self.managed else "SHARED"
         return context.window_manager.invoke_props_dialog(self, width=420)
 
@@ -107,6 +109,10 @@ class WORKSPACELAUNCHER_OT_classify(bpy.types.Operator):
         column.label(text=f"{title(self.addon)}: {head}", icon="INFO")
         for reason in self.reasons:
             column.label(text=reason, icon="DOT")
+        if not self.reasons:
+            column.label(text="ボタンを押して初めて画面を変えるアドオンは、調べても分かりません。手動で追加できます。")
+        if self.restart:
+            column.label(text="Restart Required: 外しきれないものがありました。", icon="ERROR")
         if self.managed:
             column.label(text="このアドオンは、すでにプロファイルに入っています。")
             return
@@ -128,7 +134,7 @@ class WORKSPACELAUNCHER_OT_classify(bpy.types.Operator):
         target = ""
         if not managed and self.action == "NEW":
             info = known.KNOWN.get(self.addon.rsplit(".", 1)[-1])
-            profile = model.new_profile(self.name or title(self.addon), [self.addon],
+            profile = model.new_profile(self.name or (info[0] if info else title(self.addon)), [self.addon],
                                         *(info[1:] if info else ()))
             model.add_profile(data, profile)
             target = profile.id

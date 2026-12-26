@@ -166,9 +166,11 @@ def events(keys):
     return out
 
 
-def judge(replaced, disabled_keys, added, others, workspaces, look):
+def judge(known_name, replaced, disabled_keys, added, others, workspaces, look):
     """作り替えるアドオンと判定する理由の一覧 (設計書 9 章)。空なら判定しない。"""
     reasons = []
+    if known_name:
+        reasons.append(f"ワークスペースを作り替える既知のアドオン ({known_name})")
     if replaced:
         reasons.append("ヘッダーやツールバーを置き換える: " + ", ".join(sorted(replaced)[:3]))
     if disabled_keys:

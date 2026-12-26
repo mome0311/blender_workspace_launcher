@@ -385,3 +385,41 @@ def test_start_screen_falls_back_even_if_splash_cannot_be_removed(wl, monkeypatc
     monkeypatch.setattr(screen.os, "remove", locked)
     screen.show_start(None)
     assert shown == [True]
+
+
+def test_replaced_draw_that_keeps_draw_funcs(wl):
+    """Nemo のように元の一覧を引き継ぐ差し替えは見つけ、append だけの追加は置き換えにしない。"""
+    footprint = wl["footprint"]
+    cls = bpy.types.TOPBAR_HT_upper_bar
+    before = footprint.chrome()
+
+    def extra(self, context):
+        pass
+
+    cls.append(extra)
+    assert footprint.replaced(before, footprint.chrome()) == []
+    cls.remove(extra)
+    original = cls.draw
+
+    def draw(self, context):
+        pass
+
+    draw._draw_funcs = original._draw_funcs
+    cls.draw = draw
+    try:
+        assert footprint.replaced(before, footprint.chrome()) == [cls.__name__]
+    finally:
+        cls.draw = original
+
+
+def test_known_addon_is_reported(wl):
+    engine = wl["engine"]
+    known = importlib.import_module(LAUNCHER + ".known")
+    known.KNOWN[PLAIN] = ("Plain", "", [], "", {})
+    try:
+        if not engine.is_loaded(PLAIN):
+            addon_utils.enable(PLAIN, default_set=True, handle_error=None)
+        reasons, _ = engine.run_analysis(PLAIN)
+        assert len(reasons) == 1 and "Plain" in reasons[0]
+    finally:
+        known.KNOWN.clear()

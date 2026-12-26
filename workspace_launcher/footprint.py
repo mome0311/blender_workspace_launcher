@@ -35,23 +35,44 @@ def _draws():
 
 
 def chrome():
-    """ヘッダーとツールバーの描画関数。作り替えの判定で、前後を比べる。"""
+    """ヘッダーとツールバーの (draw そのもの, 並んでいる描画関数)。作り替えの判定で前後を比べる。"""
     out = {}
     for name in dir(bpy.types):
-        if "_HT_" not in name and not name.endswith("_PT_tools_active"):
-            continue
-        draw = getattr(getattr(bpy.types, name, None), "draw", None)
-        if draw is not None:
-            out[name] = list(getattr(draw, "_draw_funcs", (draw,)))
-    toolbar = ToolSelectPanelHelper.__dict__.get("tools_from_context")
-    out["tools_from_context"] = [getattr(toolbar, "__func__", toolbar)]
+        cls = getattr(bpy.types, name, None)
+        if "_HT_" in name or name.endswith("_PT_tools_active"):
+            draw = getattr(cls, "draw", None)
+            if draw is not None:
+                out[name] = (draw, list(getattr(draw, "_draw_funcs", (draw,))))
+        if name.endswith("_PT_tools_active") and "tools_from_context" in cls.__dict__:
+            _add_function(out, f"{name}.tools_from_context", cls.__dict__["tools_from_context"])
+    _add_function(out, "tools_from_context",
+                  ToolSelectPanelHelper.__dict__.get("tools_from_context"))
     return out
 
 
+def _add_function(out, name, value):
+    fn = getattr(value, "__func__", value)
+    out[name] = (fn, [fn])
+
+
+def _from_blender(fn):
+    """Blender 本体の描画。append で作られる包みは _bpy_types に属する。"""
+    return _module(fn).split(".")[0] in ("bl_ui", "_bpy_types", "bpy_types")
+
+
 def replaced(before, after):
-    """前にあった描画関数がなくなったもの。末尾や先頭への追加は置き換えではない。"""
-    return [name for name, funcs in before.items()
-            if any(fn not in after.get(name, ()) for fn in funcs)]
+    """作り替えられたもの。末尾や先頭への追加は置き換えではない。
+
+    元の描画関数の一覧を引き継いで draw を差し替えるアドオンがあるので、draw そのものも比べる。
+    """
+    out = []
+    for name in {*before, *after}:
+        old, old_funcs = before.get(name, (None, []))
+        new, new_funcs = after.get(name, (None, []))
+        if any(fn not in new_funcs for fn in old_funcs) or (
+                new is not None and new is not old and not _from_blender(new)):
+            out.append(name)
+    return out
 
 
 def operator_ids(addon):

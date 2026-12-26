@@ -396,3 +396,19 @@ Blender 5.2.6 / 5.3.1、実物のアドオン、Xvfb 1600x900 での結果です
 - Preferences の "New: …" の行は、画像では確認していません。
 - 5.2.6 で `m4_real.py used` を実行すると、Nemo Kit のコードが `Window.global_areas` の `AttributeError` を出します。本拡張なしでも出るかは未確認です。
 - 実機の GPU と高 DPI は未実施です。
+
+## M4 レビュー 1 回目の修正
+
+5.2.6 / 5.3.1、実物のアドオン、Xvfb 1600x900。
+
+| 指摘 | 直し方 | 確認 |
+|---|---|---|
+| P2-1 Nemo の置き換えを見落とす | `draw` そのものが別の関数になったかも見る。`*_PT_tools_active` の `tools_from_context` も比べる | L2 `test_replaced_draw_that_keeps_draw_funcs`、`m4_real.py` |
+| P2-2 「同じキー」の数が変わる | 外す直前と、比べる相手が有効なときに数え直して記録に足す | `m4_real.py used` (使用中の Nemo も同じキー 191 / 194 組) |
+| P2-3 既知のアドオン | `known.py` にあれば理由に加える。名前の初期値は Maya / Nemo | L2 `test_known_addon_is_reported`、`m4_real.py` |
+| P3 | 「調べても分かりません」と "Restart Required" をダイアログに表示 | 画像では未確認 |
+| P3 増えたワークスペースが残る | 未対応 (M5 の README に書きます) | |
+
+完了条件: `m4_real.py fresh` / `used` で Maya と Nemo は判定され、Node Wrangler と Rigify は判定されません (両版)。Rigify は Analyze で残留が出ます (レビューの記載と同じ)。
+
+画像 (Nemo を入れた直後、前 → 後): [修正前](verification/m4r1_before.png) → [修正後](verification/m4r1_after.png)。

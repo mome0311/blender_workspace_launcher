@@ -10,7 +10,7 @@ import addon_utils
 import bpy
 from bl_ui.space_toolsystem_toolbar import VIEW3D_PT_tools_active
 
-from . import appearance, footprint, keymap_edits, model, store
+from . import appearance, footprint, keymap_edits, known, model, store
 
 WORKSPACE_KEY = "workspace_launcher_profile"
 
@@ -179,9 +179,7 @@ def _call(function, addon):
 
 def _disable(data, addon):
     own = footprint.operator_ids(addon)
-    if addon not in data["events"]:  # 本拡張が有効にする前から動いていた分
-        data["events"][addon] = sorted(model.events(
-            k for k in keymap_edits.addon_items() if json.loads(k)[1]["idname"] in own))
+    _count_keys(data, addon, own)
     tools = _tools()
     errors = _call(addon_utils.disable, addon)
     _remove_revived_tools(tools)
@@ -255,6 +253,12 @@ def _record_keys(data, addon, before, after):
     data["events"][addon] = sorted(model.events(after - before))
 
 
+def _count_keys(data, addon, own):
+    """今あるキーを記録に足す。アドオンは有効化の後 (enter_operator など) にもキーを増やす。"""
+    now = model.events(k for k in keymap_edits.addon_items() if json.loads(k)[1]["idname"] in own)
+    data["events"][addon] = sorted(now.union(data["events"].get(addon, ())))
+
+
 def _modals_closing():
     return any(m is None for w in bpy.context.window_manager.windows for m in w.modal_operators)
 
@@ -315,9 +319,12 @@ def _analyze(addon, done):
         after = keymap_edits.addon_items()
         _record_keys(data, addon, before, after)
         added_spaces = sorted({w.name for w in bpy.data.workspaces} - spaces)
+        for other in [a for a in managed if a != addon and is_loaded(a)]:
+            _count_keys(data, other, footprint.operator_ids(other))
         others = set().union(*(data["events"].get(a, ()) for a in managed if a != addon))
+        info = known.KNOWN.get(addon.rsplit(".", 1)[-1])
         result = model.judge(
-            footprint.replaced(off_chrome, footprint.chrome()),
+            info[0] if info else "", footprint.replaced(off_chrome, footprint.chrome()),
             {k[1:] for k in footprint.inactive_keys() - _inactive[addon]}, model.events(after - before), others,
             added_spaces, model.diff(off_look, appearance.capture()))
         if was_loaded:

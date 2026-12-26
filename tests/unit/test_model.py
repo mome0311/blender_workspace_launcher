@@ -132,10 +132,11 @@ def test_events_ignore_operator_and_keymap_space():
 
 def test_judge_reasons():
     keys = {str(i) for i in range(model.SAME_KEYS)}
-    assert model.judge([], set(), set(), set(), [], {}) == []
-    assert model.judge([], set(), set(list(keys)[1:]), keys, [], {}) == []
-    assert len(model.judge([], set(), keys, keys, [], {})) == 1
-    assert len(model.judge(["VIEW3D_HT_header"], {("a",)}, set(), set(), ["Motion"], {"x": 1})) == 4
+    assert model.judge("", [], set(), set(), set(), [], {}) == []
+    assert len(model.judge("Maya", [], set(), set(), set(), [], {})) == 1
+    assert model.judge("", [], set(), set(list(keys)[1:]), keys, [], {}) == []
+    assert len(model.judge("", [], set(), keys, keys, [], {})) == 1
+    assert len(model.judge("", ["VIEW3D_HT_header"], {("a",)}, set(), set(), ["Motion"], {"x": 1})) == 4
 
 
 def test_new_addons_are_those_not_seen():
