@@ -146,6 +146,7 @@ def begin(launching):
     store.save(data)
     target, ask, show = model.startup_target(data, bpy.data.filepath, assigned(data))
     engine.request(target, initial=True, show=show)
+    engine.start_now()  # この回の中で外し終える
     if ask:
         open_start(launching)
 

@@ -9,8 +9,6 @@ from . import band, engine, known, model, splash, startup_file, store, thumbs
 
 PANEL = "WORKSPACELAUNCHER_PT_screen"
 START_PANEL = "WORKSPACELAUNCHER_PT_start"
-SIDE_PANEL = "WORKSPACELAUNCHER_PT_side"
-SIDE_WIDTH = 13  # 標準の Splash の横に置くパネルの幅 (単位)
 START_WIDTH = 36  # 起動時のパネルの幅 (単位)
 WIDTH = 17  # パネルの幅 (単位)
 PICTURE = 16.4  # 画像の一辺 (単位)
@@ -172,13 +170,13 @@ def _open(screen, panel, x, y):
         raise
 
 
-def show(window, start=False):
-    """一覧とスクショの画面を中央に出す。作業中と、起動時に帯も横並びも使えないとき。"""
+def show(window, start=False, x=None):
+    """一覧とスクショの画面を出す。x がなければ中央。"""
     close()
     screen = Screen(window, store.load(), start)
     screen.pictures = Pictures(screen.rows, screen.selected)
     unit = _unit()
-    x, y = window.width // 2, window.height // 2
+    x, y = window.width // 2 if x is None else int(x), window.height // 2
     # パネルは開いたときのポインタで位置が決まり、最初の行はそれより PLACE 下に出る
     below = (len(screen.rows) - 1 + screen.restore + start) * ROW
     anchor = int(y + (below - 16.3) / 2 * unit)
@@ -189,17 +187,12 @@ def show(window, start=False):
 
 def show_beside_splash(window):
     """標準の Splash を出したまま、右隣に一覧を置く (絵がまだない回)。"""
-    close()
-    screen = Screen(window, store.load(), start=True)
     unit = _unit()
-    width = (SIDE_WIDTH + PANEL_MARGIN) * unit
+    width = (WIDTH + PANEL_MARGIN) * unit
     x = window.width // 2 + splash.width() / 2 + 0.4 * unit + width / 2
     if x + width / 2 > window.width:  # 右に入らなければ中央に重ねる
         x = window.width // 2
-    height = (len(screen.rows) + screen.restore + START_EXTRA) * ROW * unit
-    anchor = int(window.height / 2 + height / 2 - START_TOP * unit)
-    screen.first_y, screen.center_x, screen.half = anchor, int(x), width / 2
-    _open(screen, SIDE_PANEL, x, anchor)
+    show(window, start=True, x=x)
 
 
 def _splash_pictures(side):
@@ -519,7 +512,7 @@ class WORKSPACELAUNCHER_PT_start(bpy.types.Panel):
 
 
 class WORKSPACELAUNCHER_PT_screen(bpy.types.Panel):
-    """一覧とスクショ。作業中と、起動時に帯も横並びも使えないとき。"""
+    """一覧とスクショ。作業中、初回の標準の Splash の横、起動時に帯が使えないとき。"""
     bl_label = "Choose Workspace"
     bl_space_type = "TOPBAR"
     bl_region_type = "HEADER"
@@ -532,23 +525,9 @@ class WORKSPACELAUNCHER_PT_screen(bpy.types.Panel):
             _draw_list(self.layout, WIDTH, context)
 
 
-class WORKSPACELAUNCHER_PT_side(bpy.types.Panel):
-    """標準の Splash の横に置く一覧。"""
-    bl_label = "Choose Workspace"
-    bl_space_type = "TOPBAR"
-    bl_region_type = "HEADER"
-    bl_options = {"INSTANCED"}
-    bl_ui_units_x = SIDE_WIDTH
-
-    def draw(self, context):
-        if _screen:
-            _draw_list(self.layout, SIDE_WIDTH, context)
-
-
 CLASSES = (WORKSPACELAUNCHER_OT_toggle_always, WORKSPACELAUNCHER_OT_open_screen, WORKSPACELAUNCHER_OT_screen_watch,
            WORKSPACELAUNCHER_OT_screen_track, WORKSPACELAUNCHER_OT_pick,
-           WORKSPACELAUNCHER_PT_screen, WORKSPACELAUNCHER_PT_start,
-           WORKSPACELAUNCHER_PT_side)
+           WORKSPACELAUNCHER_PT_screen, WORKSPACELAUNCHER_PT_start)
 
 
 @bpy.app.handlers.persistent

@@ -188,6 +188,8 @@ class WorkspaceLauncherPreferences(bpy.types.AddonPreferences):
         for value, text in choices:
             row.operator("workspace_launcher.on_startup", text=text,
                          depress=data["on_startup"] == value).value = value
+        if data["on_startup"] != model.ASK:
+            layout.label(text="起動時の画面は出しません。選び直すには左下のメニューを使います。", icon="INFO")
 
         layout.separator()
         layout.label(text="Profiles")

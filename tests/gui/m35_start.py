@@ -170,8 +170,9 @@ def scenario():
         h.check(size == (splash.width(), splash.width() // 2), f"絵の部分だけ {size}")
         h.check(sorted(os.listdir(splash.folder())) == [os.path.basename(splash.path())],
                 "撮った全体は残さない")
-        h.check(L.module("screen")._screen.panel == L.module("screen").SIDE_PANEL,
-                "初回は Splash の横に一覧を出す")
+        screen = L.module("screen")
+        h.check(screen._screen.panel == screen.PANEL and screen._screen.pictures and not screen._screen.band,
+                "初回は Splash の横にスクショ付きの一覧を出す")
         return
     if phase == "nosplash":
         h.key("ESC", 800, 450)

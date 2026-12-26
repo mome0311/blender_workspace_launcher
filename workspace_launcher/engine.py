@@ -20,7 +20,7 @@ _trusted = set()     # キー変更が Blender 側に正しく載っているア
 _inactive = {}       # addon -> 有効化する前に無効だった標準キー
 on_switched = None   # 切替の後に呼ぶ (メニューの追記し直し)
 on_enter = None      # enter_operator を呼ぶ直前に呼ぶ (増えるワークスペースの監視)
-on_analyzed = None   # Analyze の後に呼ぶ (増えたワークスペースを使用中のものにしない)
+on_workspaces_changed = None   # 本拡張の操作でワークスペースが増えた後に呼ぶ (使用中のものにしない)
 _released = []       # Managed でなくなり、有効に戻すアドオン
 free_workspace = ""  # 直前に表示していた未割当のワークスペース (watch が更新する)
 _retry_initial = False   # 中止した initial は、次の要求に引き継ぐ
@@ -72,6 +72,18 @@ def release_later(addons):
     """operator の中からはアドオンを有効化せず、タイマーから実行する。"""
     _released.extend(addons)
     _schedule()
+
+
+def start_now():
+    """予約した切替を、次のタイマーを待たずに最初の待ちまで進める (起動時、設計書 5 章)。
+
+    次の回に回すと、アドオンが起動直後のタイマーでファイルを入れ替える方が先になる。
+    """
+    if bpy.app.timers.is_registered(_tick):
+        bpy.app.timers.unregister(_tick)
+    delay = _tick()
+    if delay is not None:
+        bpy.app.timers.register(_tick, first_interval=delay, persistent=True)
 
 
 def _schedule():
@@ -333,12 +345,65 @@ def _analyze(addon, done):
             _disable(data, addon)
     appearance.apply(look)
     store.save(data)
-    if on_analyzed:
-        on_analyzed()
+    if on_workspaces_changed:
+        on_workspaces_changed()
     if on_switched:
         on_switched()
     redraw()
     done(result, added_spaces)
+
+
+def _added_by(workspace, addons=()):
+    """アドオンが作った印を持つか。addons のアドオンが作ったものは数えない。"""
+    own = {a.rsplit(".", 1)[-1] for a in addons}
+    return any(mark in workspace for name, (marks, _) in known.RETURN.items() if name not in own
+               for mark in marks)
+
+
+def _way_back():
+    """Blender の配置として戻れるワークスペースがあるか。"""
+    return any(w.get(WORKSPACE_KEY) == model.BLENDER
+               or (WORKSPACE_KEY not in w and not _added_by(w)) for w in bpy.data.workspaces)
+
+
+def _make_way_back(target):
+    """ファイルごとアドオンの配置に入れ替わっていたら、外す前に戻る操作を呼ぶ。"""
+    windows = bpy.context.window_manager.windows
+    if bpy.app.background or not windows:
+        return
+    for addon in model.managed(store.load()):
+        entry = known.RETURN.get(addon.rsplit(".", 1)[-1])
+        if not entry or addon in target.addons or not is_loaded(addon) or _way_back():
+            continue
+        # 戻る操作はツール一覧を書き戻すので、ほかに読み込まれていれば先に逆順で外す (起動時)
+        data = store.load()
+        others = [a for a in model.managed(data) if a != addon and is_loaded(a)]
+        order = list(bpy.context.preferences.addons.keys())
+        others.sort(key=lambda a: order.index(a) if a in order else len(order), reverse=True)
+        _capture(data, others)
+        store.save(data)
+        for other in others:
+            _disable(data, other)
+        store.save(data)
+        spaces = {w.name for w in bpy.data.workspaces}
+        idname, context, kwargs = model.parse_call(entry[1])
+        module, name = idname.split(".")
+        try:
+            with bpy.context.temp_override(window=windows[0]):
+                getattr(getattr(bpy.ops, module), name)(context, **kwargs)
+        except (AttributeError, RuntimeError, TypeError) as e:
+            print("Workspace Launcher: Blender の配置へ戻れません:", e)
+            continue
+        for _ in range(10):
+            if _way_back():
+                break
+            yield 0.2
+        yield 0.5  # アドオンが表示を何度か選び直すのを待つ
+        for workspace in bpy.data.workspaces:
+            if workspace.name not in spaces and not _added_by(workspace):
+                workspace[WORKSPACE_KEY] = model.BLENDER
+        if on_workspaces_changed:
+            on_workspaces_changed()
 
 
 def _switch(target_id, initial=False, show=True, record=None):
@@ -358,9 +423,10 @@ def _switch(target_id, initial=False, show=True, record=None):
             return
         waited += 0.2
         yield 0.2
+    _stop_playback()
+    yield from _make_way_back(target)
     data = store.load()
     data["error"] = ""
-    _stop_playback()
 
     loaded = [a for a in managed if is_loaded(a)]
     off, on = model.plan(loaded, target)
@@ -438,13 +504,19 @@ def _show_workspace(profile):
     if bpy.app.background or not windows:
         return
     window = windows[0]
+    if profile.id == model.BLENDER and not _way_back():
+        # 戻る先がない (アドオンの配置で起動ファイルを保存した場合など)。標準の Layout を足す
+        with bpy.context.temp_override(window=window):
+            bpy.ops.workspace.append_activate(idname="Layout", filepath="<startup.blend>")
+        return
     spaces = bpy.data.workspaces
     assigned = [w for w in spaces if w.get(WORKSPACE_KEY) == profile.id]
     if profile.start_workspace in spaces:
         window.workspace = spaces[profile.start_workspace]
     elif assigned:
-        if window.workspace not in assigned:
-            window.workspace = assigned[0]
+        if window.workspace not in assigned:  # 直前に使っていたもの、Layout の順で選ぶ
+            preferred = [spaces.get(free_workspace), spaces.get("Layout")]
+            window.workspace = next((w for w in preferred if w in assigned), assigned[0])
     elif existing := [w for w in spaces if WORKSPACE_KEY not in w
                       and model.matches_workspace(w.name, profile.workspace_names)]:
         existing[0][WORKSPACE_KEY] = profile.id  # 前からあるものは割り当てて使う
@@ -459,9 +531,10 @@ def _show_workspace(profile):
             window.cursor_warp(window.width // 2, window.height // 2)
         with bpy.context.temp_override(window=window):
             getattr(getattr(bpy.ops, module), name)(context, **kwargs)
-    elif window.workspace.get(WORKSPACE_KEY) not in (None, profile.id):
+    elif (window.workspace.get(WORKSPACE_KEY) not in (None, profile.id)
+          or (WORKSPACE_KEY not in window.workspace and _added_by(window.workspace, profile.addons))):
         free = [w for w in (spaces.get(free_workspace), spaces.get("Layout"), *spaces)
-                if w and WORKSPACE_KEY not in w]
+                if w and w.get(WORKSPACE_KEY) in (None, model.BLENDER) and not _added_by(w)]
         if free:
             window.workspace = free[0]
 

@@ -9,6 +9,10 @@ KNOWN = {
                  "nemo_kit.start('EXEC_DEFAULT', look=False)", {"keys": "after_keys"}),
 }
 
+# モジュール名の末尾 -> (アドオンが作るワークスペースの印になるキー, Blender の配置へ戻る呼び出し)
+RETURN = {"allset": (("allset_template", "allset_switch_prev", "allset_user_workspace"),
+                     "allset.switch_mode(mode='BLENDER')")}
+
 # モジュール名の末尾 -> (同梱するスクショの名前, アイコン)
 LOOKS = {"allset": ("maya", "MESH_CUBE"), "nemo_kit": ("nemo", "IMAGE_ALPHA")}
 BLENDER_LOOK = ("blender", "BLENDER")

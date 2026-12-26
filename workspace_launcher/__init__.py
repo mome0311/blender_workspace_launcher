@@ -43,7 +43,7 @@ def register():
     ui.add_menus()
     engine.on_switched = ui.add_menus
     engine.on_enter = watch.prime
-    engine.on_analyzed = watch.reset
+    engine.on_workspaces_changed = watch.reset
     watch.register()
     bpy.app.handlers.load_post.append(_on_load)
     bpy.app.timers.register(_startup, first_interval=0.0, persistent=True)
