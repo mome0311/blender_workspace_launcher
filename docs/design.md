@@ -77,7 +77,9 @@ workspace_launcher/
   watch.py                ワークスペースとアドオン一覧の監視タイマー
   known.py                既知アドオンの初期値（データのみ）
   isolated.py             別プロセス起動（M5）
-  startup.py              起動時の選択画面と初回設定（M2）
+  startup.py              起動時の動作と初回設定（M2）
+  start_screen.py         選択画面の描画と片付け（M3.5）
+  images/                 Maya / Nemo / Blender のスクショ（M3.5）
   ui.py, prefs.py
 tests/{unit,headless,gui,fixtures}/   tools/{setup_blender.sh,fetch_addons.sh}
 ```
@@ -125,11 +127,17 @@ tests/{unit,headless,gui,fixtures}/   tools/{setup_blender.sh,fetch_addons.sh}
 - 切替後に**新しく増えた**ワークスペースには、その時のプロファイルを自動で割り当てる。`load_post` 直後に見つかったものは増えた扱いにしない。"Maya-style" も "Motion" もこれで追従する。
 - "Auto Switch with Workspace"（既定 ON）で止められる。
 
-### 7.1 起動時の選択画面（startup、M2）
+### 7.1 起動時の選択画面（startup、M2。見た目は M3.5 で置き換え）
 
 Blender の起動時と、本拡張を初めて有効にした直後に、"Choose Workspace" ダイアログで作業を始めるプロファイルを選べるようにします。
 
-**画面**: プロファイルを縦に並べ（Maya / Nemo / Blender …）、前回使ったものを選択済みにする。各行に `start_workspace` を選ぶ欄を置く（空なら 5 章の手順 8 の順）。下に "Always Start with This" のチェックと "Start" ボタン。
+**画面**（ユーザー決定、D6。画像は `docs/proposals/start_d6_*.png`、描き方の注意は `docs/proposals/start-menu.md` の D3〜D6）: 標準の Splash と同じ見た目の 1 枚の画面を、ウィンドウの中央に出す。
+
+- 上の帯: 左に Splash の絵、右にワークスペースのスクショ。スクショは全部同じ大きさで、一覧と同じ順。強調中の行だけ明るくする。
+- 下のパネル: 左から "New File"、"Recent Files"、"Workspace" の 3 列。区切り線の下に標準の項目と、右の列に "Always Start with This"、"Launcher Preferences…"。
+- "Workspace" の行を押すと、そのプロファイルで始める。"Start" ボタンはない。前回使ったものに `(Last Used)` を付け、開いた直後の強調もここに置く。
+- 起動ファイルの上書きを検知したときは、右の列の下に "Restore Startup File…" の行を足す。
+- `start_workspace` を選ぶ欄は Preferences の Profile 一覧へ移す（画面には置かない）。
 
 **動作の決め方**: Preferences の "On Startup" で選ぶ。
 
@@ -141,7 +149,7 @@ Blender の起動時と、本拡張を初めて有効にした直後に、"Choos
 
 **手順**
 1. 最初のタイマーで Managed を全部外し、Blender プロファイルにする。選ばれる前に余計なアドオンを入れ直さないためです。外さないと Maya の Welcome ダイアログが選択画面に重なり、入力を奪います **[GUI 実測]**。
-2. Ask なら選択画面を出し、"Start" で通常の切替（5 章）を要求する。Esc などで閉じたら Blender プロファイルのまま始め、設定は変えない。
+2. Ask なら選択画面を出し、行を押したら通常の切替（5 章）を要求する。外側のクリックや Esc で閉じたら Blender プロファイルのまま始め、設定は変えない。
 3. "On Startup" のプロファイルが見つからない場合は Ask と同じ扱いにする。
 
 **出さない場合**: background 実行、.blend を指定した起動（ワークスペースの割当に従い、未割当なら前回のプロファイル）、分離起動（指定のプロファイル）、File > New や Open（現プロファイルを維持）。メニューの "Choose Workspace…" からはいつでも開けます。
@@ -153,8 +161,33 @@ Blender の起動時と、本拡張を初めて有効にした直後に、"Choos
 - そのため Nemo の「Always start this way」は不要です。README でも、チェックを入れないよう案内します。
 - すでに上書きされている場合は、Maya や Blender を選んでも Nemo のコンポのシーンから始まります。M3 で上書きを検知したら、選択画面に "Restore Startup File…" を出します。
 
-**表示方法**: `invoke_props_dialog` を最初のタイマーから呼ぶ。ダイアログはマウス位置に出て、隅ではボタンが画面外になるため、直前に `window.cursor_warp()` でマウスをウィンドウ中央へ移す **[GUI 実測]**。
-**Blender の Splash**: ダイアログは Splash の上に出て、選択も Esc も効く **[GUI 実測]**。Splash は選択後も残るが、設定は変えず、閉じる処理もしない。
+**表示方法（M3.5）**
+1. **標準の Splash を止める**: `register()` で、On Startup が Ask、Profile が 1 つ以上、保存済みの絵がある、`userpref.blend` がある、のすべてを満たすときだけ `preferences.view.show_splash` を切る。最初のタイマーの先頭で値と `is_dirty` を戻す **[GUI 実測]**。`show_splash` は見た目の退避対象（8 章）なので、**戻す前に退避や切替を始めない**。もともと切ってある場合は何もしない。
+2. **帯を描く**: 絵とスクショを 1 枚の画像にし、エディターの上に `draw_handler_add(..., 'POST_PIXEL')` で描く **[GUI 実測]**。
+3. **パネルを出す**: 帯のすぐ下に `wm.call_panel(keep_open=False)` で出す。位置は `cursor_warp()` で決め、開いた後にポインタを前回の行へ動かす。
+4. **強調中の行を追う**: 0.05 秒ごとのタイマーでポインタの位置を読み、行が変わったときだけ描き直す。
+5. **閉じたら片付ける**: 見張り役の modal オペレーターで閉じたことを知り、描画とタイマーを外す。行を選んだとき、ファイルを読む前、例外、`unregister()` でも必ず外す。
+
+**帯の画像**
+- Splash の絵: 標準の Splash が出ているときに `screen.screenshot` で撮り、絵の部分だけを切り出して拡張のユーザーフォルダーに保存する。Blender の版ごとに 1 枚。拡張には同梱しない。スクショの全体はすぐ消す。
+- スクショ: Maya / Nemo / Blender は同梱する（空のシーンで撮ったもの）。それ以外の Profile は、名前とアイコンだけの板を同じ大きさで描く。利用者の画面は撮らない（作業中の内容が残るため）。
+- 帯の画像は `bpy.data` に残さない（.blend に保存されるのを防ぐ）。
+
+**帯を出せないとき**
+
+| 場面 | 出し方 |
+|---|---|
+| Splash の絵がまだない（最初の 1 回、Blender の更新後） | 標準の Splash を出し、右隣に "Workspace" の列だけのパネルを並べる（D2）。このとき絵を保存する |
+| 帯が 1 つのエディターに収まらない | 絵もパネルの中に並べる（D3。2 コマに分かれる） |
+| 利用者が Splash を切っている、または絵を保存できない | 絵の部分を空けず、スクショと "Workspace" の列だけのパネルを中央に出す |
+
+**左と中央の列**: 標準の `WM_MT_splash.draw` と同じ項目を、同じオペレーターで並べる。5.2 と 5.3 で中身が違う（5.3 は Project Files がある）ため、版ごとに合わせる。最近使ったファイルがない場合の "Getting Started" も含める。
+- これらを選んだ場合は、プロファイルを切り替えない（Blender プロファイルのまま標準の動作をする）。開いた .blend に割当があれば、いつもの連動（7 章）に従う。
+- ほかのアドオンが標準の Splash に足した項目は出ない。
+
+**メニューから開いた場合**: "Choose Workspace…" でも同じ画面を出す。このときの New File などは、未保存の変更があれば標準の確認を出す（`INVOKE_DEFAULT`）。
+
+**M2 の画面**: 上の画面が動いたら、M2 の `invoke_props_dialog` の選択画面は消す。初回設定のダイアログは残す。
 
 ### 7.2 ユーザーのキー変更（keymap_edits、M1）
 
@@ -183,7 +216,7 @@ Blender の起動時と、本拡張を初めて有効にした直後に、"Choos
 - 毎回退避する対象: テーマ全体と、`view.font_path_ui`、`view.font_path_ui_mono`、`view.border_width`、`view.show_splash`、`view.language`、`view.use_translate_*`、`system.use_region_overlap`。
 - それ以外の Preferences はユーザーの共通設定とみなす。例外は `enable` / `disable` の呼び出し前後で変わった値で、アドオンの変更として戻す。
 - 初回にすでに Nemo の見た目が適用済みの場合、基準が Nemo 色になる。"Set Current Look as Base" で取り直せるようにする。
-- `startup.blend` は初回と更新検知時に拡張のユーザーフォルダーへ複製し、5 世代保存する。"Restore Startup File…" は確認ダイアログを出し、現物も退避してから戻す。
+- `startup.blend` は初回と更新検知時に拡張のユーザーフォルダーへ複製し、5 世代保存する。"Restore Startup File…" は確認ダイアログを出し、現物も退避してから戻す。戻した内容も新しい控えとして残す。上書きを知らせるまでは、最初の変更前の控えを戻し先とし、整理で消さない（M3-r1）。
 
 ## 9. 今後入れるアドオンへの対応（M4）
 
@@ -222,7 +255,7 @@ Nemo のように有効化だけでは何も変えず、ボタンを押して初
 - タブからの切替は Blender プロファイルから移るときの手段で、Maya ⇄ Nemo はメニューで切り替える。
 - 両方とも隠すアドオンに備え、Preferences の Profile 一覧からも切り替えられるようにし、"Choose Workspace…" は F3 の検索でも開けるようにする。
 - メニュー: Profile 一覧、"Choose Workspace…"、"Profile for This Workspace"、"Auto Switch with Workspace"、"Open in New Blender"（M5）、"Preferences…"。
-- Preferences: "On Startup"、Profile の一覧（追加 / 削除 / 並べ替え）、アドオンの割当、"Analyze"、"Base Look"、"Startup File"、最後のエラー。
+- Preferences: "On Startup"、Profile の一覧（追加 / 削除 / 並べ替え）、アドオンの割当、`start_workspace`、"Analyze"、"Base Look"、"Startup File"、最後のエラー。
 - 他アドオンの `draw` を包んで自分を表示させることはしません。包むと Nemo の復元処理が働かなくなるためです。
 
 ## 11. 動作確認
