@@ -7,18 +7,23 @@ from . import engine, prefs, screen, startup, store, ui, watch
 CLASSES = (*startup.CLASSES, *screen.CLASSES, *prefs.CLASSES, *ui.CLASSES)
 
 _started = False  # 起動時の整理が済むまで、load_post からの切替はしない
+_launching = False  # Blender の起動中に有効になった
 
 
 def _startup():
     global _started
     _started = True
     startup.restore_splash()  # 見た目を扱う処理より先に
-    startup.begin()
+    startup.begin(_launching)
     return None
 
 
 @persistent
 def _on_load(_):
+    global _launching
+    if not _started:
+        # 起動時だけ、register() の後・最初のタイマーの前に起動ファイルの load_post が来る
+        _launching = True
     windows = bpy.context.window_manager.windows
     if not _started or bpy.app.background or not windows:
         return
@@ -29,8 +34,8 @@ def _on_load(_):
 
 
 def register():
-    global _started
-    _started = False
+    global _started, _launching
+    _started = _launching = False
     for cls in CLASSES:
         bpy.utils.register_class(cls)
     screen.register()

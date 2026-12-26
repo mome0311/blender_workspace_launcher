@@ -85,11 +85,14 @@ def restore_splash():
         _splash_setting = None
 
 
-def show_at_startup(window):
-    """起動時の画面を、この起動で使える形で出す (設計書 7.1 の表)。"""
+def show_at_startup(window, launching):
+    """起動時の画面を、この起動で使える形で出す (設計書 7.1 の表)。
+
+    launching は Blender の起動中。拡張を後から有効にしたときは標準の Splash が出ていない。
+    """
     if _suppressed:
         screen.show_start(window)
-    elif not bpy.context.preferences.view.show_splash:  # 利用者が Splash を切っている
+    elif not launching or not bpy.context.preferences.view.show_splash:  # Splash が出ていない
         screen.show(window, start=True)
     elif os.path.exists(splash.path()) or splash.capture(window):
         screen.show_beside_splash(window)  # 標準の Splash の下に帯は描けない
@@ -97,12 +100,12 @@ def show_at_startup(window):
         screen.show(window, start=True)
 
 
-def open_start():
+def open_start(launching):
     """切替が終わってから、起動時の画面を出す。"""
     def show():
         if engine.busy_switching():
             return 0.1
-        show_at_startup(_dialog_window())
+        show_at_startup(_dialog_window(), launching)
         return None
 
     bpy.app.timers.register(show, first_interval=0.1, persistent=True)
@@ -122,7 +125,7 @@ def open_dialog(operator):
     bpy.app.timers.register(show, first_interval=0.1, persistent=True)
 
 
-def begin():
+def begin(launching):
     """起動時と、本拡張を有効にした直後に 1 回実行する。"""
     if bpy.app.background:
         return
@@ -141,7 +144,7 @@ def begin():
     target, ask, show = model.startup_target(data, bpy.data.filepath, assigned(data))
     engine.request(target, initial=True, show=show)
     if ask:
-        open_start()
+        open_start(launching)
 
 
 class WORKSPACELAUNCHER_OT_setup(bpy.types.Operator):

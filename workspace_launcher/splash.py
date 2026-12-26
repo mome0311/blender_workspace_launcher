@@ -79,9 +79,15 @@ def capture(window):
     image = bpy.data.images.new("workspace_launcher_splash", size, size // 2, alpha=True)
     try:
         image.pixels.foreach_set(part.ravel())
-        image.filepath_raw = path()
+        image.filepath_raw = temporary  # 書きかけを残さないよう、書き終えてから置き換える
         image.file_format = "PNG"
         image.save()
+        os.replace(temporary, path())
+    except (OSError, RuntimeError) as e:
+        print("Workspace Launcher: Splash の絵を保存できません:", e)
+        return False
     finally:
         bpy.data.images.remove(image)
+        if os.path.exists(temporary):
+            os.remove(temporary)
     return True

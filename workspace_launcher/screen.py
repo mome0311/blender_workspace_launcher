@@ -162,10 +162,14 @@ def _open(screen, panel, x, y):
     global _screen
     _screen = screen
     screen.panel, screen.anchor = panel, (int(x), int(y))
-    bpy.context.window_manager.workspace_launcher_always = False
-    _call_panel(screen)
-    _warp_to_row(screen)
-    bpy.app.timers.register(_track, first_interval=INTERVAL, persistent=True)
+    try:
+        bpy.context.window_manager.workspace_launcher_always = False
+        _call_panel(screen)
+        _warp_to_row(screen)
+        bpy.app.timers.register(_track, first_interval=INTERVAL, persistent=True)
+    except BaseException:  # 帯や画像を残さない
+        close()
+        raise
 
 
 def show(window, start=False):
@@ -210,9 +214,22 @@ def _splash_pictures(side):
 
 
 def show_start(window):
-    """起動時の画面を出す。絵の帯がエディターに収まらなければ、絵もパネルに入れる。"""
+    """起動時の画面を出す。保存した絵が使えないなどで出せなければ、中央の一覧にする。"""
     close()
     screen = Screen(window, store.load(), start=True)
+    try:
+        _show_start(screen, window)
+    except Exception as e:  # 何が失敗しても、選べないままにしない
+        print("Workspace Launcher: 起動時の画面を出せません:", e)
+        screen.free()
+        close()
+        if os.path.exists(splash.path()):
+            os.remove(splash.path())  # 次の起動で撮り直す
+        show(window, start=True)
+
+
+def _show_start(screen, window):
+    """絵の帯がエディターに収まらなければ、絵もパネルに入れる。"""
     unit = _unit()
     width = int((START_WIDTH + PANEL_MARGIN) * unit)
     count = max(_new_file_rows(), len(screen.rows)) + screen.restore
@@ -246,8 +263,12 @@ def _reopen(screen):
         if next(steps) == 0:
             screen.window.cursor_warp(*screen.anchor)
             return 0.05
-        _call_panel(screen)
-        _warp_to_row(screen)
+        try:
+            _call_panel(screen)
+            _warp_to_row(screen)
+        except BaseException:
+            close()
+            raise
         return None
 
     bpy.app.timers.register(step, first_interval=0.01)
@@ -285,7 +306,8 @@ class WORKSPACELAUNCHER_OT_screen_watch(bpy.types.Operator):
         return {"RUNNING_MODAL"}
 
     def modal(self, context, event):
-        if event.type.startswith("TIMER") or event.type == "NONE":
+        # 別のアプリへ切り替えただけでは、パネルは閉じない
+        if event.type.startswith("TIMER") or event.type in {"NONE", "WINDOW_DEACTIVATE"}:
             return {"PASS_THROUGH"}
         if self.screen is _screen and _screen.reopen:
             _screen.reopen = False
@@ -363,7 +385,13 @@ def _recent_files(count):
             lines = [line.rstrip("\n") for line in f]
     except OSError:
         return []
-    return [line for line in lines if line and os.path.exists(line)][:count]
+    found = []
+    for line in lines:  # ネットワーク上のファイルもあるので、そろったら調べるのをやめる
+        if len(found) == count:
+            break
+        if line and os.path.exists(line):
+            found.append(line)
+    return found
 
 
 class _LeftLayout:

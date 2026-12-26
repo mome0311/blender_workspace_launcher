@@ -48,7 +48,9 @@ class Band:
         theme = bpy.context.preferences.themes[0].user_interface.wcol_menu_back
         self.back = tuple(theme.inner)
         self.space = getattr(bpy.types, SPACES[area.type])
-        self.handle = self.space.draw_handler_add(self._draw, (), "WINDOW", "POST_PIXEL")
+        # サイドバーなどは WINDOW の上に重なるので、同じエディターのすべての region に描く
+        self.handles = [(self.space.draw_handler_add(self._draw, (), kind, "POST_PIXEL"), kind)
+                        for kind in sorted({region.type for region in area.regions})]
         area.tag_redraw()
 
     def _draw(self):
@@ -75,9 +77,10 @@ class Band:
         self.area.tag_redraw()
 
     def remove(self):
-        if self.handle:
-            self.space.draw_handler_remove(self.handle, "WINDOW")
-            self.handle = None
+        if self.handles:
+            for handle, kind in self.handles:
+                self.space.draw_handler_remove(handle, kind)
+            self.handles = []
             try:
                 self.area.tag_redraw()
             except ReferenceError:

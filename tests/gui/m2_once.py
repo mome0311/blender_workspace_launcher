@@ -23,7 +23,7 @@ def scenario():
 
     def next_start():
         del opened[:]
-        startup.begin()  # 次の起動に当たる
+        startup.begin(True)  # 次の起動に当たる
         return list(opened)
 
     h.check(next_start() == [], "Esc で閉じた後は出さない")
