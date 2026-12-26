@@ -80,7 +80,7 @@ M3 の承認後、M4 の前に行う。ユーザーが決めた形は D6（`docs
 ## M4 新しいアドオンの判定
 - `Analyze`、判定、Profile への追加
 
-完了条件: 両アドオンが "Customizes Workspace" と判定される。普通のアドオン（模擬）は判定されない。`known.py` にない模擬アドオンも、案内から Profile に入れて切り替えられる
+完了条件: 両アドオンが、入れた直後でも使用中でも "Customizes Workspace" と判定される。普通のアドオン（模擬と、Blender 付属の Node Wrangler / Rigify）は判定されない。`known.py` にない模擬アドオンも、案内から Profile に入れて切り替えられる
 
 ## M5 分離起動と配布
 - `Open in New Blender`: `BLENDER_USER_CONFIG` を Profile 専用フォルダーにし、対象外の Managed を外した設定で別プロセスを起動。元の設定は書き換えない

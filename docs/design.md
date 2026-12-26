@@ -242,9 +242,10 @@ Blender の起動時と、本拡張を初めて有効にした直後に、"Choos
 
 Preferences のアドオン一覧に新しい項目が現れたら、"Analyze" を案内します。Analyze は対象を一度外して入れ直し、差分を採ります。次のどれかに当てはまれば "Customizes Workspace" と判定します。
 
-- ヘッダー、トップバー、ツールバーの `draw` / `tools_from_context` を置換した
+- `known.py` にある（入れた直後は何も変えないアドオンも、既知なら案内できる）
+- ヘッダー、トップバー、ツールバーの `draw` / `tools_from_context` を置換した。`_draw_funcs` の比較だけでなく、`draw` そのものが別の関数になったかも見る（Nemo は元の一覧を引き継いで差し替える **[GUI 実測]**）。`append` / `prepend` での追加は置換とみなさない
 - 標準キーマップの項目を無効化した
-- 既存 Profile のアドオンと同じキーが 10 組以上ある
+- 既存 Profile のアドオンと同じキーが 10 組以上ある（キーは切替の後に増えることがあるので、外す直前にも数える）
 - ワークスペースを増やした、またはテーマを変えた
 
 判定は提案までとし、"Add to New Profile" / "Add to Existing Profile" / "Keep Shared" をユーザーが選びます。
