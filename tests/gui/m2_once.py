@@ -1,4 +1,4 @@
-"""M2: 初回設定の案内は、本拡張を有効にした直後の 1 回だけ。"""
+"""初回設定の案内 (実物、WSL_REAL=1)。同じ案内は繰り返さず、後から既知のアドオンを入れたら 1 回出す。"""
 import os
 import sys
 
@@ -20,9 +20,23 @@ def scenario():
     startup = L.module("startup")
     opened = []
     original, startup.open_dialog = startup.open_dialog, opened.append
-    startup.begin()  # 次の起動に当たる
+
+    def next_start():
+        del opened[:]
+        startup.begin()  # 次の起動に当たる
+        return list(opened)
+
+    h.check(next_start() == [], "Esc で閉じた後は出さない")
+    addon_utils.enable(L.MAYA, default_set=True, handle_error=None)
+    yield 2.0
+    h.check(next_start() == ["setup"], "後からアドオンを入れると、次の起動で 1 回出る")
+    h.check(next_start() == [], "その次は出さない")
     startup.open_dialog = original
-    h.check(opened == [], f"Esc で閉じた後は出さない {opened}")
+    h.key("ESC", 800, 450)  # Maya の Welcome
+    yield 1.0
+    h.click(1433, 886)
+    yield 1.0
+    h.screenshot("m2_once_menu")
 
 
 h.run(scenario)

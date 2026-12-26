@@ -79,7 +79,7 @@ class WORKSPACELAUNCHER_MT_profiles(bpy.types.Menu):
                 "workspace_launcher.switch", text=name + note, icon=icon).profile = profile_id
         layout = self.layout
         layout.separator()
-        layout.operator("workspace_launcher.choose", text="Choose Workspace…")
+        _draw_entry(layout, summary)
         layout.menu("WORKSPACELAUNCHER_MT_assign")
         layout.operator("workspace_launcher.auto_switch",
                         icon="CHECKBOX_HLT" if summary.get("auto_switch", True) else "CHECKBOX_DEHLT")
@@ -89,8 +89,15 @@ class WORKSPACELAUNCHER_MT_profiles(bpy.types.Menu):
             layout.label(text=summary["error"], icon="ERROR")
 
 
+def _draw_entry(layout, summary):
+    if len(summary["profiles"]) > 1:
+        layout.operator("workspace_launcher.choose", text="Choose Workspace…")
+    else:  # Profile がまだない (Blender の行だけ)
+        layout.operator("workspace_launcher.setup", text="Set Up Workspace Launcher…")
+
+
 def _draw_window_menu(self, context):
-    self.layout.operator("workspace_launcher.choose", text="Choose Workspace…")  # F3 でも探せる
+    _draw_entry(self.layout, store.summary())  # F3 でも探せる
 
 
 def _draw_menu(layout):

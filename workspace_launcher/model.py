@@ -34,7 +34,7 @@ def empty_data():
     return {"profiles": [], "active": "", "edits": {}, "owned": {}, "base": {},
             "blender_appearance": {}, "restart": {}, "unapplied": {}, "error": "",
             "on_startup": ASK, "last": "", "auto_switch": True,
-            "blender_start_workspace": "", "setup_done": False}
+            "blender_start_workspace": "", "setup_done": False, "announced": []}
 
 
 def loads(text):
@@ -138,6 +138,15 @@ def summary(data):
         rows.append([profile.id, profile.name, note])
     return {"profiles": rows, "active": data["active"], "error": data["error"],
             "auto_switch": data["auto_switch"]}
+
+
+def announce(data, known_modules):
+    """初回設定の案内を出すか決めて記録する。最初の 1 回と、まだ案内していない既知のアドオンがあるとき。"""
+    if data["setup_done"] and not set(known_modules) - set(data["announced"]):
+        return False
+    data["setup_done"] = True
+    data["announced"] = sorted(set(data["announced"]) | set(known_modules))
+    return True
 
 
 def startup_target(data, filepath, assigned):

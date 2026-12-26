@@ -67,9 +67,8 @@ def begin():
         return
     data = store.load()
     if not data["profiles"]:
-        # 案内は 1 回だけ。以後はメニューの "Choose Workspace…" や Preferences から作る
-        if not bpy.data.filepath and not data["setup_done"]:
-            data["setup_done"] = True
+        # 同じ案内は繰り返さない。以後はメニューの "Set Up Workspace Launcher…" から開ける
+        if not bpy.data.filepath and model.announce(data, [m for m, _ in known_addons(data)]):
             store.save(data)
             open_dialog("setup")
         return

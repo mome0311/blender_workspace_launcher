@@ -95,3 +95,12 @@ def test_blender_start_workspace_and_entered():
     assert not model.mark_entered(d, a, ["Layout.001"])
     assert model.mark_entered(d, a, ["Motion.001"])
     assert model.profiles(d)[0].entered and not model.mark_entered(d, a, ["Motion"])
+
+
+def test_announce_only_new_known_addons():
+    d = model.empty_data()
+    assert model.announce(d, [])            # 有効にした直後の 1 回
+    assert not model.announce(d, [])
+    assert model.announce(d, ["a"])         # 後から入れた
+    assert not model.announce(d, ["a"])     # 閉じた後は繰り返さない
+    assert model.announce(d, ["a", "b"])
