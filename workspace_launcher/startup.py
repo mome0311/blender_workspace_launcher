@@ -1,8 +1,10 @@
 """起動時の選択画面と初回設定 (設計書 7.1)。"""
+import os
+
 import addon_utils
 import bpy
 
-from . import engine, known, model, startup_file, store
+from . import engine, known, model, screen, splash, startup_file, store
 
 _items = []  # EnumProperty の文字列は参照を保つ必要がある
 
@@ -55,6 +57,53 @@ def _check_startup_file(data):
         print("Workspace Launcher: startup.blend を確認できません:", e)
 
 
+_splash_setting = None  # 抑止する前の (show_splash, is_dirty)
+_suppressed = False  # この起動で標準の Splash を止めた
+
+
+def suppress_splash():
+    """起動時の画面を出すときは、標準の Splash を出さない。register() から呼ぶ。"""
+    global _splash_setting, _suppressed
+    _suppressed = False
+    preferences = bpy.context.preferences
+    if bpy.app.background or not preferences.view.show_splash:
+        return
+    data = store.load()
+    saved = os.path.join(bpy.utils.user_resource("CONFIG"), "userpref.blend")
+    if (data["on_startup"] == model.ASK and data["profiles"] and os.path.exists(saved)
+            and os.path.exists(splash.path())):
+        _splash_setting = (True, preferences.is_dirty)
+        _suppressed = True
+        preferences.view.show_splash = False
+
+
+def restore_splash():
+    """見た目の退避や切替より先に呼ぶ (show_splash は退避の対象)。"""
+    global _splash_setting
+    if _splash_setting:
+        preferences = bpy.context.preferences
+        preferences.view.show_splash, preferences.is_dirty = _splash_setting
+        _splash_setting = None
+
+
+def open_start():
+    """起動時の画面。初めてで絵がないときは、出ている Splash から保存する。"""
+    def show():
+        if engine.busy_switching():
+            return 0.1
+        window = _dialog_window()
+        shown = not _suppressed and bpy.context.preferences.view.show_splash
+        if shown and not os.path.exists(splash.path()):
+            splash.capture(window)
+        if not (_suppressed and screen.show_start(window)):  # 標準の Splash の下に帯は描けない
+            window.cursor_warp(window.width // 2, window.height // 2)
+            with bpy.context.temp_override(window=window):
+                bpy.ops.workspace_launcher.choose("INVOKE_DEFAULT")
+        return None
+
+    bpy.app.timers.register(show, first_interval=0.1, persistent=True)
+
+
 def open_dialog(operator):
     """切替が終わってから、ウィンドウ中央にダイアログを出す。"""
     def show():
@@ -88,7 +137,7 @@ def begin():
     target, ask, show = model.startup_target(data, bpy.data.filepath, assigned(data))
     engine.request(target, initial=True, show=show)
     if ask:
-        open_dialog("choose")
+        open_start()
 
 
 def _profile_items(self, context):

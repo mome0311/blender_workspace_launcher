@@ -12,6 +12,7 @@ _started = False  # 起動時の整理が済むまで、load_post からの切�
 def _startup():
     global _started
     _started = True
+    startup.restore_splash()  # 見た目を扱う処理より先に
     startup.begin()
     return None
 
@@ -33,6 +34,7 @@ def register():
     for cls in CLASSES:
         bpy.utils.register_class(cls)
     screen.register()
+    startup.suppress_splash()
     ui.add_menus()
     engine.on_switched = ui.add_menus
     engine.on_enter = watch.prime
@@ -42,6 +44,7 @@ def register():
 
 
 def unregister():
+    startup.restore_splash()
     screen.unregister()
     watch.unregister()
     engine.restore_all()

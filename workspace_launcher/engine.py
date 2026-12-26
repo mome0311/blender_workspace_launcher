@@ -140,6 +140,8 @@ def _operator_busy(managed):
                 continue
             cls = bpy.types.Operator.bl_rna_get_subclass_py(operator.bl_idname)
             module = cls.__module__ if cls else ""
+            if module.startswith(__package__ + "."):  # 画面の見張り役は次のイベントまで残る
+                continue
             if not any(model.owns(a, module) for a in managed):
                 return True
     return bpy.app.is_job_running("RENDER") or bpy.app.is_job_running("OBJECT_BAKE")

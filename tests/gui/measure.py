@@ -16,4 +16,9 @@ for path in sys.argv[1:]:
     columns = [x for x in range(width) if sum(panel[x]) > 60]
     rows = [y for y in range(height) if sum(panel[x][y] for x in range(width)) > 60]
     left, right, top, bottom = min(columns), max(columns), min(rows), max(rows)
+    if "_start_" in path:  # 上端は帯 (テストでは絵の代わりに赤紫を置く)
+        magenta = [(x, y) for x in range(0, width) for y in range(height) if pixels[x, y] == (255, 0, 255)]
+        band_left = min(x for x, _ in magenta)
+        print(path, "帯の左と上", band_left, min(y for _, y in magenta), end=" / ")
+        left, top = band_left, min(y for _, y in magenta)
     print(path, "左右", left, width - 1 - right, "上下", top, height - 1 - bottom)
