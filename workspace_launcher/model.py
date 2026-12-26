@@ -35,7 +35,8 @@ def empty_data():
             "blender_appearance": {}, "restart": {}, "unapplied": {}, "error": "",
             "on_startup": ASK, "last": "", "auto_switch": True,
             "blender_start_workspace": "", "setup_done": False, "announced": [],
-            "startup_hash": None, "startup_previous": None, "startup_changed": False}
+            "startup_hash": None, "startup_previous": None, "startup_changed": False,
+            "events": {}, "seen": None}   # addon が足したキー / 案内が要らないアドオン
 
 
 def loads(text):
@@ -138,7 +139,8 @@ def summary(data):
             note += " (Keymap edits not applied)"
         rows.append([profile.id, profile.name, note])
     return {"profiles": rows, "active": data["active"], "error": data["error"],
-            "auto_switch": data["auto_switch"], "startup_changed": data["startup_changed"]}
+            "auto_switch": data["auto_switch"], "startup_changed": data["startup_changed"],
+            "seen": None if data["seen"] is None else [*data["seen"], *managed(data)]}
 
 
 def rebase(data, look):
@@ -149,6 +151,45 @@ def rebase(data, look):
     data["base"] = look
     data["blender_appearance"] = {}
     set_appearance(data, data["active"] or BLENDER, {})
+
+
+SAME_KEYS = 10   # 既存のプロファイルと同じキーがこの数以上なら、作り替えるアドオンとみなす
+
+
+def events(keys):
+    """addon_items() の形の文字列から、"どのキーマップのどのキー操作か" の集合を作る。"""
+    names = ("type", "value", "any", "shift", "ctrl", "alt", "oskey", "key_modifier")
+    out = set()
+    for key in keys:
+        keymap, spec = json.loads(key)
+        out.add(json.dumps([keymap[0], *(spec[n] for n in names)]))
+    return out
+
+
+def judge(replaced, disabled_keys, added, others, workspaces, look):
+    """作り替えるアドオンと判定する理由の一覧 (設計書 9 章)。空なら判定しない。"""
+    reasons = []
+    if replaced:
+        reasons.append("ヘッダーやツールバーを置き換える: " + ", ".join(sorted(replaced)[:3]))
+    if disabled_keys:
+        reasons.append(f"標準のキーを {len(disabled_keys)} 個無効にする")
+    same = added & others
+    if len(same) >= SAME_KEYS:
+        reasons.append(f"ほかのプロファイルと同じキーが {len(same)} 組ある")
+    if workspaces:
+        reasons.append("ワークスペースを増やす: " + ", ".join(sorted(workspaces)[:3]))
+    if look:
+        reasons.append(f"テーマや UI 設定を {len(look)} 項目変える")
+    return reasons
+
+
+def new_addons(seen, enabled):
+    """まだ案内していないアドオン。"""
+    return [] if seen is None else [a for a in enabled if a not in seen]
+
+
+def mark_seen(data, addons):
+    data["seen"] = list(dict.fromkeys([*(data["seen"] or []), *addons]))
 
 
 def announce(data, known_modules):

@@ -34,6 +34,26 @@ def _draws():
             yield name, fn
 
 
+def chrome():
+    """ヘッダーとツールバーの描画関数。作り替えの判定で、前後を比べる。"""
+    out = {}
+    for name in dir(bpy.types):
+        if "_HT_" not in name and not name.endswith("_PT_tools_active"):
+            continue
+        draw = getattr(getattr(bpy.types, name, None), "draw", None)
+        if draw is not None:
+            out[name] = list(getattr(draw, "_draw_funcs", (draw,)))
+    toolbar = ToolSelectPanelHelper.__dict__.get("tools_from_context")
+    out["tools_from_context"] = [getattr(toolbar, "__func__", toolbar)]
+    return out
+
+
+def replaced(before, after):
+    """前にあった描画関数がなくなったもの。末尾や先頭への追加は置き換えではない。"""
+    return [name for name, funcs in before.items()
+            if any(fn not in after.get(name, ()) for fn in funcs)]
+
+
 def operator_ids(addon):
     """addon がキーを割り当てている自分の operator。無効化すると所有者が分からなくなるので先に呼ぶ。"""
     return {item.idname for km in bpy.context.window_manager.keyconfigs.addon.keymaps

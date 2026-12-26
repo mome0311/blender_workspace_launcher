@@ -131,6 +131,9 @@ def begin(launching):
         return
     data = store.load()
     _check_startup_file(data)
+    if data["seen"] is None:  # 導入した時点のアドオンは、新しいものとして案内しない
+        model.mark_seen(data, [a for a in bpy.context.preferences.addons.keys() if a != __package__])
+        store.save(data)
     if not data["profiles"]:
         # 同じ案内は繰り返さない。以後はメニューの "Set Up Workspace Launcher…" から開ける
         if not bpy.data.filepath and model.announce(data, [m for m, _ in known_addons(data)]):

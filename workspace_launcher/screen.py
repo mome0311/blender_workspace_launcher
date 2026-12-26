@@ -223,8 +223,10 @@ def show_start(window):
         print("Workspace Launcher: 起動時の画面を出せません:", e)
         screen.free()
         close()
-        if os.path.exists(splash.path()):
+        try:
             os.remove(splash.path())  # 次の起動で撮り直す
+        except OSError as error:  # ない、使用中など。消せなくても選べるようにする
+            print("Workspace Launcher: Splash の絵を消せません:", error)
         show(window, start=True)
 
 

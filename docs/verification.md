@@ -350,3 +350,47 @@ Blender 5.2.6 / 5.3.1、実物のアドオン、Xvfb 1600x900 での結果です
 画像 (前 → 後): [レビューの画像](reviews/M3.5-r1.png) → [サイドバー](verification/m35r1_sidebar.png)、[切替の後](verification/m35r1_deactivate.png)。
 
 `WINDOW_DEACTIVATE` はイベントの模擬です。実機で別のアプリへ切り替える確認、実機の撮影と GPU は未実施です。
+
+## M4 新しいアドオンの判定
+
+5.2.6 / 5.3.1、実物のアドオン、Xvfb 1600x900。
+
+### 作ったもの
+
+- `analyze.py`: `Analyze` と結果のダイアログ (Add to New Profile / Add to Existing Profile / Keep Shared)。
+- 判定は 9 章の 4 条件だけです (`model.judge`、`footprint.chrome/replaced`、`engine._analyze`)。
+- 案内は 2 か所です。ステータスバーのメニューの "Analyze New Add-on…" と、Preferences の "New: …" の行。本拡張を入れた時点で有効だったアドオンは "New" にしません。
+- "Analyze Add-on…" (Preferences) は、どのアドオンでも手動で調べられます。
+- Analyze の後は、有効かどうか、見た目、キー変更を元に戻します。
+- P3: `show_start` が失敗した後に Splash の絵を消せなくても、中央の一覧に進みます。
+
+### 完了条件
+
+| 条件 | 結果 | 確認 |
+|---|---|---|
+| 両アドオンが "Customizes Workspace" | **使った後は OK。入れた直後は判定されない** (下記) | `m4_real.py used` / `fresh` |
+| 普通のアドオン (模擬) は判定されない | OK | L2 `test_analyze_judges_and_restores` (`wl_mock_plain`) |
+| `known.py` にない模擬アドオンを案内から入れて切り替えられる | OK | `m4_guide.py item=106,56 ok=736,292 row=83,126` (5.3 は `ok=745,450`) |
+| Analyze の後、有効・見た目・キー数が元のまま | OK | L2、`m4_real.py` |
+
+画像 (前 → 後): [案内が出たメニュー](verification/m4_before_menu.png) → [プロファイルができたメニュー](verification/m4_after_menu.png)。[結果のダイアログ](verification/m4_result.png)。
+
+### 実物の判定の内訳 (設計担当への相談)
+
+| 状態 | Maya Workflow Kit | Nemo Kit |
+|---|---|---|
+| 入れた直後 (Profile なし) | 理由なし | 理由なし |
+| 両方を使った後 | 描画の置換、標準キーの無効化、同じキー 191 組 (5.3 は 194) | 同じキー 191 組 (5.3 は 194) だけ |
+
+- Maya Workflow Kit は、`maya_mode` が既定で OFF です。有効にしただけでは何も変えません。
+- Nemo Kit はボタンを押すまでテーマを変えません。同じキーの条件は、相手が Profile に入っていないと成り立ちません。
+- 9 章の「判定に漏れても手動で Profile に入れられる」の範囲と考え、条件は足していません。入れた直後も判定させる場合は、「`known.py` にあれば Customizes Workspace」を 9 章に足す案があります。
+
+### 制限と未確認
+
+- Analyze はアドオンを一度外すため、外しきれないアドオンには "Restart Required" が付きます。
+- 有効化の後に 1 秒より遅れて行う変更は、判定に入りません。
+- "Add to Existing Profile" と "Keep Shared" はダイアログの画面操作では未実施です (L2 で operator を実行)。
+- Preferences の "New: …" の行は、画像では確認していません。
+- 5.2.6 で `m4_real.py used` を実行すると、Nemo Kit のコードが `Window.global_areas` の `AttributeError` を出します。本拡張なしでも出るかは未確認です。
+- 実機の GPU と高 DPI は未実施です。

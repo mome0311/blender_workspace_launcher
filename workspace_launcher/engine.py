@@ -2,6 +2,7 @@
 
 _switch はジェネレーターで、yield した秒数だけ待ってから続きを実行する。
 """
+import json
 import time
 import traceback
 
@@ -19,9 +20,12 @@ _trusted = set()     # キー変更が Blender 側に正しく載っているア
 _inactive = {}       # addon -> 有効化する前に無効だった標準キー
 on_switched = None   # 切替の後に呼ぶ (メニューの追記し直し)
 on_enter = None      # enter_operator を呼ぶ直前に呼ぶ (増えるワークスペースの監視)
+on_analyzed = None   # Analyze の後に呼ぶ (増えたワークスペースを使用中のものにしない)
 _released = []       # Managed でなくなり、有効に戻すアドオン
 free_workspace = ""  # 直前に表示していた未割当のワークスペース (watch が更新する)
 _retry_initial = False   # 中止した initial は、次の要求に引き継ぐ
+_analysis = None     # 予約した Analyze: (addon, 結果を受け取る関数)
+SETTLE = 1.0         # 有効化の後、アドオンがタイマーで行う変更を待つ秒数
 
 
 def is_loaded(addon):
@@ -33,7 +37,7 @@ def trust_loaded(addons):
 
 
 def busy_switching():
-    return _job is not None or _pending is not None or bool(_released)
+    return _job is not None or _pending is not None or _analysis is not None or bool(_released)
 
 
 def request(profile_id, initial=False, show=True):
@@ -47,6 +51,13 @@ def request(profile_id, initial=False, show=True):
     if _retry_initial or (_pending and _pending[1]):
         initial = True
     _pending = (profile_id, initial, show, record)
+    _schedule()
+
+
+def request_analysis(addon, done):
+    """Analyze を予約する。done(理由の一覧, 増えたワークスペース名) で結果を返す。失敗は None。"""
+    global _analysis
+    _analysis = (addon, done)
     _schedule()
 
 
@@ -75,8 +86,8 @@ def run(profile_id, initial=False):
 
 
 def stop():
-    global _pending, _job, _retry_initial
-    _pending = _job = None
+    global _pending, _job, _retry_initial, _analysis
+    _pending = _job = _analysis = None
     _retry_initial = False
     _released.clear()
     _inactive.clear()  # モジュールは残るため、入れ直しの後に誤った残留を出さないようにする
@@ -86,7 +97,7 @@ def stop():
 
 
 def _tick():
-    global _pending, _job
+    global _pending, _job, _analysis
     if _job is None:
         if _released:
             addons, _released[:] = list(_released), []
@@ -94,9 +105,12 @@ def _tick():
                 release(addons)
             except Exception:
                 traceback.print_exc()
-        if _pending is None:
+        if _pending is not None:
+            _job, _pending = _switch(*_pending), None
+        elif _analysis is not None:
+            _job = _analyze(*_analysis)
+        else:
             return None
-        _job, _pending = _switch(*_pending), None
     try:
         return next(_job)
     except StopIteration:
@@ -105,7 +119,7 @@ def _tick():
         traceback.print_exc()
         _fall_back(f"Switch failed: {e}")
     _job = None
-    return 0.01 if _pending else None
+    return 0.01 if _pending or _analysis else None
 
 
 def _report(message):
@@ -165,6 +179,9 @@ def _call(function, addon):
 
 def _disable(data, addon):
     own = footprint.operator_ids(addon)
+    if addon not in data["events"]:  # 本拡張が有効にする前から動いていた分
+        data["events"][addon] = sorted(model.events(
+            k for k in keymap_edits.addon_items() if json.loads(k)[1]["idname"] in own))
     tools = _tools()
     errors = _call(addon_utils.disable, addon)
     _remove_revived_tools(tools)
@@ -232,6 +249,91 @@ def _remove_revived_tools(before):
             items[:] = list(_without(items, revived))
 
 
+def _record_keys(data, addon, before, after):
+    """有効化で増えたキーを記録する。"""
+    data["owned"][addon] = keymap_edits.standard_keys(before, after)
+    data["events"][addon] = sorted(model.events(after - before))
+
+
+def _modals_closing():
+    return any(m is None for w in bpy.context.window_manager.windows for m in w.modal_operators)
+
+
+def run_analysis(addon):
+    """タイマーを使わずに Analyze を最後まで実行する (テスト用)。"""
+    result = []
+    for delay in _analyze(addon, lambda *values: result.append(values)):
+        time.sleep(delay)
+    return result[0]
+
+
+def _analyze(addon, done):
+    """対象を一度外して入れ直し、差分で作り替えるアドオンか調べる (設計書 9 章)。
+
+    終わったら、有効かどうか、見た目、キー変更を元に戻す。
+    """
+    global _analysis
+    _analysis = None
+    data = store.load()
+    managed = model.managed(data)
+    waited = 0.0
+    # アドオンの常駐モーダルは消えないので待たない。待つのは Blender の操作とレンダリング
+    while _operator_busy([*bpy.context.preferences.addons.keys()]):
+        if waited >= 5.0:
+            _report("Finish the current operation first")
+            done(None, [])
+            return
+        waited += 0.2
+        yield 0.2
+    data = store.load()
+    data["error"] = ""
+    _stop_playback()
+
+    was_loaded = is_loaded(addon)
+    look = appearance.capture()
+    if was_loaded:
+        _capture(data, [addon])
+        store.save(data)
+        _disable(data, addon)
+    waited = 0.0
+    while waited < 1.0 and _modals_closing():
+        waited += 0.1
+        yield 0.1
+
+    off_look, off_chrome = appearance.capture(), footprint.chrome()
+    spaces = {w.name for w in bpy.data.workspaces}
+    _inactive[addon] = footprint.inactive_keys()
+    before = keymap_edits.addon_items()
+    errors = _call(addon_utils.enable, addon)
+    result, added_spaces = None, []
+    if errors or not is_loaded(addon):
+        data["error"] = f"Failed to enable {addon}: {errors[0] if errors else 'not loaded'}"
+        print("Workspace Launcher:", data["error"])
+        _disable(data, addon)
+    else:
+        yield SETTLE
+        after = keymap_edits.addon_items()
+        _record_keys(data, addon, before, after)
+        added_spaces = sorted({w.name for w in bpy.data.workspaces} - spaces)
+        others = set().union(*(data["events"].get(a, ()) for a in managed if a != addon))
+        result = model.judge(
+            footprint.replaced(off_chrome, footprint.chrome()),
+            {k[1:] for k in footprint.inactive_keys() - _inactive[addon]}, model.events(after - before), others,
+            added_spaces, model.diff(off_look, appearance.capture()))
+        if was_loaded:
+            _apply(data, [addon])
+        else:
+            _disable(data, addon)
+    appearance.apply(look)
+    store.save(data)
+    if on_analyzed:
+        on_analyzed()
+    if on_switched:
+        on_switched()
+    redraw()
+    done(result, added_spaces)
+
+
 def _switch(target_id, initial=False, show=True, record=None):
     global _retry_initial
     data = store.load()
@@ -281,8 +383,7 @@ def _switch(target_id, initial=False, show=True, record=None):
         appearance.apply(data["base"])
 
     waited = 0.0
-    while waited < 1.0 and any(
-            m is None for w in bpy.context.window_manager.windows for m in w.modal_operators):
+    while waited < 1.0 and _modals_closing():
         waited += 0.1
         yield 0.1
 
@@ -299,7 +400,7 @@ def _switch(target_id, initial=False, show=True, record=None):
             done, failed = [], True
             target = model.find(data, model.BLENDER)
             break
-        data["owned"][addon] = keymap_edits.standard_keys(before, keymap_edits.addon_items())
+        _record_keys(data, addon, before, keymap_edits.addon_items())
         done.append(addon)
 
     _apply(data, done)

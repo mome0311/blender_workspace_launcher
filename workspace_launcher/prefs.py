@@ -14,7 +14,7 @@ def _enabled_addons(self, context):
     return _addon_items
 
 
-def _apply(data, released=()):
+def apply(data, released=()):
     """編集を保存し、今のプロファイルの状態に合わせ直す。
 
     使用中の Profile を削除したときは active を書き換えない。切替処理が、削除した
@@ -76,7 +76,7 @@ class WORKSPACELAUNCHER_OT_edit_profile(bpy.types.Operator):
         if self.action in ("up", "down"):
             store.save(data)
         else:
-            _apply(data, [a for a in before if a not in model.managed(data)])
+            apply(data, [a for a in before if a not in model.managed(data)])
         return {"FINISHED"}
 
 
@@ -116,7 +116,7 @@ class WORKSPACELAUNCHER_OT_add_addon(bpy.types.Operator):
         data = store.load()
         engine.trust_loaded([self.addon] if self.addon not in model.managed(data) else [])
         model.edit_profile(data, self.profile, "add_addon", self.addon)
-        _apply(data)
+        apply(data)
         return {"FINISHED"}
 
 
@@ -221,6 +221,11 @@ class WorkspaceLauncherPreferences(bpy.types.AddonPreferences):
         row.operator("workspace_launcher.create_profiles")
 
         layout.separator()
+        layout.label(text="Analyze")
+        self._new_addons(layout, data)
+        layout.operator("workspace_launcher.analyze", text="Analyze Add-on…").only_new = False
+
+        layout.separator()
         layout.label(text="Base Look")
         layout.operator("workspace_launcher.set_base_look")
 
@@ -238,6 +243,15 @@ class WorkspaceLauncherPreferences(bpy.types.AddonPreferences):
                               text="Restore Startup File…").backup = name
         if data["error"]:
             layout.label(text=data["error"], icon="ERROR")
+
+    @staticmethod
+    def _new_addons(layout, data):
+        from . import analyze  # analyze は prefs を使うため、ここで読み込む
+        seen = model.summary(data)["seen"]
+        for addon in analyze.new_addons(seen):
+            line = layout.row()
+            line.label(text=f"New: {analyze.title(addon)}", icon="PLUGIN")
+            line.operator("workspace_launcher.analyze", text="Analyze").addon = addon
 
     @staticmethod
     def _start_workspace(layout, profile):

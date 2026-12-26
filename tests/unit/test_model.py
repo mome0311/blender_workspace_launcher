@@ -1,3 +1,4 @@
+import json
 import importlib.util
 import pathlib
 import sys
@@ -117,3 +118,30 @@ def test_rebase_keeps_other_diffs():
     model.rebase(d, {"x": 5, "y": 5})
     assert d["base"] == {"x": 5, "y": 5} and d["blender_appearance"] == {}
     assert model.find(d, a).appearance == {} and model.find(d, b).appearance == {"y": 4}
+
+
+def test_events_ignore_operator_and_keymap_space():
+    def key(idname, type, ctrl=0):
+        spec = {"idname": idname, "type": type, "value": "PRESS", "any": False, "shift": 0,
+                "ctrl": ctrl, "alt": 0, "oskey": 0, "key_modifier": "NONE"}
+        return json.dumps([["3D View", "VIEW_3D", "WINDOW"], spec])
+
+    assert model.events([key("a.one", "W")]) == model.events([key("b.two", "W")])
+    assert model.events([key("a.one", "W")]) != model.events([key("a.one", "W", ctrl=1)])
+
+
+def test_judge_reasons():
+    keys = {str(i) for i in range(model.SAME_KEYS)}
+    assert model.judge([], set(), set(), set(), [], {}) == []
+    assert model.judge([], set(), set(list(keys)[1:]), keys, [], {}) == []
+    assert len(model.judge([], set(), keys, keys, [], {})) == 1
+    assert len(model.judge(["VIEW3D_HT_header"], {("a",)}, set(), set(), ["Motion"], {"x": 1})) == 4
+
+
+def test_new_addons_are_those_not_seen():
+    data = model.empty_data()
+    assert model.new_addons(data["seen"], ["a"]) == []  # まだ記録していない
+    assert model.summary(data)["seen"] is None
+    model.mark_seen(data, ["a"])
+    model.add_profile(data, model.new_profile("P", ["b"]))
+    assert model.new_addons(model.summary(data)["seen"], ["a", "b", "c"]) == ["c"]

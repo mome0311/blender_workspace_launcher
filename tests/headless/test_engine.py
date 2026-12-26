@@ -316,3 +316,72 @@ def test_restore_goes_back_before_the_first_unnoticed_change(startup):
     write("A")  # 元に戻っていれば知らせない
     module.check(data)
     assert not data["startup_changed"]
+
+
+PLAIN = "wl_mock_plain"
+
+
+def test_analyze_judges_and_restores(wl):
+    engine, store, footprint = wl["engine"], wl["store"], wl["footprint"]
+    if PLAIN not in bpy.context.preferences.addons.keys():
+        addon_utils.enable(PLAIN, default_set=True, handle_error=None)
+    for addon, customizes in ((PLAIN, False), (MAYA, True), (NEMO, True)):
+        if not engine.is_loaded(addon):
+            addon_utils.enable(addon, default_set=False, handle_error=None)
+        counts = footprint.counts()
+        look = importlib.import_module(LAUNCHER + ".appearance").capture()
+        reasons, spaces = engine.run_analysis(addon)
+        assert bool(reasons) is customizes, (addon, reasons)
+        assert engine.is_loaded(addon), addon
+        assert footprint.counts() == counts, addon
+        assert importlib.import_module(LAUNCHER + ".appearance").capture() == look
+        assert store.load()["error"] == ""
+
+
+def test_analyze_leaves_disabled_addon_disabled(wl):
+    engine = wl["engine"]
+    if engine.is_loaded(MAYA):
+        addon_utils.disable(MAYA, default_set=False)
+    reasons, _ = engine.run_analysis(MAYA)
+    assert reasons and not engine.is_loaded(MAYA)
+    assert MAYA in bpy.context.preferences.addons
+
+
+def test_classify_choices(wl):
+    engine, model, store = wl["engine"], wl["model"], wl["store"]
+    analyze = importlib.import_module(LAUNCHER + ".analyze")
+    data = store.load()
+    existing = model.new_profile("existing", [NEMO])
+    model.add_profile(data, existing)
+    store.save(data)
+
+    def choose(addon, **kwargs):
+        analyze._result = (addon, [], [])
+        bpy.ops.workspace_launcher.classify("EXEC_DEFAULT", addon=addon, **kwargs)
+        engine.stop()  # 切替の予約はここでは実行しない
+        return store.load()
+
+    data = choose(PLAIN, action="SHARED")
+    assert PLAIN not in model.managed(data) and PLAIN in data["seen"]
+    data = choose(PLAIN, action="EXISTING", profile=existing.id)
+    assert model.find(data, existing.id).addons == [NEMO, PLAIN]
+    data = choose(SHARED, action="NEW", name="Fresh")
+    assert [p.addons for p in model.profiles(data) if p.name == "Fresh"] == [[SHARED]]
+
+
+def test_start_screen_falls_back_even_if_splash_cannot_be_removed(wl, monkeypatch):
+    screen = importlib.import_module(LAUNCHER + ".screen")
+    shown = []
+
+    def fail(*args):
+        raise RuntimeError("broken")
+
+    def locked(path):
+        raise PermissionError("in use")
+
+    monkeypatch.setattr(screen, "Screen", lambda *a, **k: type("S", (), {"free": lambda self: None})())
+    monkeypatch.setattr(screen, "_show_start", fail)
+    monkeypatch.setattr(screen, "show", lambda window, start=False: shown.append(start))
+    monkeypatch.setattr(screen.os, "remove", locked)
+    screen.show_start(None)
+    assert shown == [True]

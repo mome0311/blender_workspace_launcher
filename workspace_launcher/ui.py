@@ -1,7 +1,7 @@
 """最小限のメニュー (M2 で拡充する)。独自のショートカットは設けない。"""
 import bpy
 
-from . import engine, model, startup, store
+from . import analyze, engine, model, startup, store
 
 
 class WORKSPACELAUNCHER_OT_switch(bpy.types.Operator):
@@ -83,6 +83,9 @@ class WORKSPACELAUNCHER_MT_profiles(bpy.types.Menu):
         layout.menu("WORKSPACELAUNCHER_MT_assign")
         layout.operator("workspace_launcher.auto_switch",
                         icon="CHECKBOX_HLT" if summary.get("auto_switch", True) else "CHECKBOX_DEHLT")
+        if analyze.new_addons(summary.get("seen")):  # 案内 (設計書 9 章)
+            layout.operator("workspace_launcher.analyze", text="Analyze New Add-on…",
+                            icon="VIEWZOOM").only_new = True
         layout.operator("preferences.addon_show", text="Preferences…").module = __package__
         if summary.get("startup_changed"):  # 選択画面を出さない設定でも気づけるように
             layout.separator()
