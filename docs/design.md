@@ -78,8 +78,10 @@ workspace_launcher/
   known.py                既知アドオンの初期値（データのみ）
   isolated.py             別プロセス起動（M5）
   startup.py              起動時の動作と初回設定（M2）
-  start_screen.py         選択画面の描画と片付け（M3.5）
-  images/                 Maya / Nemo / Blender のスクショ（M3.5）
+  screen.py               選択画面のパネル、強調中の行、片付け（M3.5）
+  band.py                 起動時の画面の上の帯（M3.5）
+  splash.py               Splash の絵の撮影と保存（M3.5）
+  thumbs.py, thumbnails/  スクショの並べ方と、Maya / Nemo / Blender の画像（M3.5）
   ui.py, prefs.py
 tests/{unit,headless,gui,fixtures}/   tools/{setup_blender.sh,fetch_addons.sh}
 ```
@@ -163,10 +165,10 @@ Blender の起動時と、本拡張を初めて有効にした直後に、"Choos
 
 **表示方法（M3.5）**
 1. **標準の Splash を止める**: `register()` で、On Startup が Ask、Profile が 1 つ以上、保存済みの絵がある、`userpref.blend` がある、のすべてを満たすときだけ `preferences.view.show_splash` を切る。最初のタイマーの先頭で値と `is_dirty` を戻す **[GUI 実測]**。`show_splash` は見た目の退避対象（8 章）なので、**戻す前に退避や切替を始めない**。もともと切ってある場合は何もしない。
-2. **帯を描く**: 絵とスクショを 1 枚の画像にし、エディターの上に `draw_handler_add(..., 'POST_PIXEL')` で描く **[GUI 実測]**。
+2. **帯を描く**: 絵とスクショを 1 枚の画像にし、エディターの上に `draw_handler_add(..., 'POST_PIXEL')` で描く **[GUI 実測]**。`WINDOW` だけでなく、重なるサイドバーなどの region にも描く。
 3. **パネルを出す**: 帯のすぐ下に `wm.call_panel(keep_open=False)` で出す。位置は `cursor_warp()` で決め、開いた後にポインタを前回の行へ動かす。
 4. **強調中の行を追う**: 0.05 秒ごとのタイマーでポインタの位置を読み、行が変わったときだけ描き直す。
-5. **閉じたら片付ける**: 見張り役の modal オペレーターで閉じたことを知り、描画とタイマーを外す。行を選んだとき、ファイルを読む前、例外、`unregister()` でも必ず外す。
+5. **閉じたら片付ける**: 見張り役の modal オペレーターで閉じたことを知り、描画とタイマーを外す。`TIMER` と `WINDOW_DEACTIVATE`（別のアプリへの切替）では閉じたとみなさない。行を選んだとき、ファイルを読む前、例外、`unregister()` でも必ず外す。
 
 **帯の画像**
 - Splash の絵: 標準の Splash が出ているときに `screen.screenshot` で撮り、絵の部分だけを切り出して拡張のユーザーフォルダーに保存する。Blender の版ごとに 1 枚。拡張には同梱しない。スクショの全体はすぐ消す。
@@ -179,9 +181,10 @@ Blender の起動時と、本拡張を初めて有効にした直後に、"Choos
 |---|---|
 | Splash の絵がまだない（最初の 1 回、Blender の更新後） | 標準の Splash を出し、右隣に "Workspace" の列だけのパネルを並べる（D2）。このとき絵を保存する |
 | 帯が 1 つのエディターに収まらない | 絵もパネルの中に並べる（D3。2 コマに分かれる） |
-| 利用者が Splash を切っている、または絵を保存できない | 下の「作業中の画面」に "Always Start with This" を足したものを中央に出す |
+| 利用者が Splash を切っている、絵を保存できない、または帯の表示に失敗した（このときは絵を消して次の起動で撮り直す） | 下の「作業中の画面」に "Always Start with This" を足したものを中央に出す |
 
-**左と中央の列**: 標準の `WM_MT_splash.draw` と同じ項目を、同じオペレーターで並べる。5.2 と 5.3 で中身が違う（5.3 は Project Files がある）ため、版ごとに合わせる。最近使ったファイルがない場合の "Getting Started" も含める。
+**左と中央の列**: 標準の `WM_MT_splash.draw` と同じ項目を、同じオペレーターで並べる。5.2 と 5.3 で中身が違う（5.3 は Project Files がある）ため、標準の `draw` をそのまま呼び、layout を包んで左寄せの行にする。最近のファイルは `recent-files.txt` から読み、Project Files も "Recent Files" に並べる。
+- "Always Start with This" は operator にする。押すとパネルが閉じるので、帯を残したまま出し直す。
 - これらを選んだ場合は、プロファイルを切り替えない（Blender プロファイルのまま標準の動作をする）。開いた .blend に割当があれば、いつもの連動（7 章）に従う。
 - ほかのアドオンが標準の Splash に足した項目は出ない。
 
@@ -201,7 +204,7 @@ Blender の起動時と、本拡張を初めて有効にした直後に、"Choos
 
 - シーンは閉じず、通常の切替（5 章）だけを行う。切替の途中は開けない。
 - 絵は `template_icon` でパネルの中に入れる（正方形 1 枚なので切れ目は出ない）。エディターの上に描かないので、Nemo のように画面が細かく分かれていても崩れない。
-- 強調中の行が変わったら、選択ごとに用意した画像へ差し替え、`ui_scale` の再代入（`is_dirty` は戻す）で描き直す。
+- 強調中の行が変わったら、同じアイコンの画素を書き換えてから、`ui_scale` を再代入する（`is_dirty` は戻す）。再代入だけではポップアップの `draw` が呼ばれず、アイコンを差し替えても変わらない **[GUI 実測]**。
 - メニューのプロファイル名を直接押す切替は、今のまま残す（画面を開かずに切り替えられる）。
 
 **M2 の画面**: 上の画面が動いたら、M2 の `invoke_props_dialog` の選択画面は消す。初回設定のダイアログは残す。
