@@ -82,6 +82,12 @@ M3 の承認後、M4 の前に行う。ユーザーが決めた形は D6（`docs
 
 完了条件: 両アドオンが、入れた直後でも使用中でも "Customizes Workspace" と判定される。普通のアドオン（模擬と、Blender 付属の Node Wrangler / Rigify）は判定されない。`known.py` にない模擬アドオンも、案内から Profile に入れて切り替えられる
 
+## M4.5 実機の不具合と Preferences
+
+v0.1.0-preview の実機の報告への対応。内容は `docs/reviews/field-1.md`（F1〜F3 は M4-r1 の修正と一緒に進めてよい）と `docs/proposals/preferences.md`（F4 はユーザーが形を選んでから）。
+
+完了条件: `field-1.md` の「直した後の確認」がすべて通る。
+
 ## M5 分離起動と配布
 - `Open in New Blender`: `BLENDER_USER_CONFIG` を Profile 専用フォルダーにし、対象外の Managed を外した設定で別プロセスを起動。元の設定は書き換えない
 - 日本語 README（基準を取り直した後は Nemo の見た目を Nemo 側で適用し直すこと、導入前の起動ファイルの上書きは戻せないことも書く）、拡張の zip（`blender --command extension build` / `validate`）

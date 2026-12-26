@@ -100,6 +100,7 @@ tests/{unit,headless,gui,fixtures}/   tools/{setup_blender.sh,fetch_addons.sh}
 5. 見た目を基準へ戻し、外したアドオンが所有するものの残留を調べる（6 章）。`modal_operators` に `None` が残っていれば、消えるまで最大 1 秒待ってから次へ進む（消えなくても続行する）。
 6. 入れるアドオンを一覧順に `enable(default_set=False, handle_error=…)`。両方のプロファイルに入るアドオンは触らない。
 7. 入れたアドオンのキー変更を適用し直し（7.2）、新しい見た目を適用（8 章）、`active_profile` を更新、再描画。`screen.areas` の `tag_redraw` はトップバーに届かないため、`preferences.view.ui_scale` に同じ値を代入して全体を更新し、`is_dirty` は元の値に戻す **[GUI 実測]**。
+   - **戻り先がないとき**: Maya は、起動時や新規シーンでファイルごと Maya 用に入れ替える。Blender プロファイルに割り当てたものも、割当がなくアドオンの印（`known.py` のキー）もないものも、1 つもなければ、手順 4 の前にそのアドオンの戻る操作（`allset.switch_mode(mode='BLENDER')`）を呼び、できたものを `blender` に割り当てる。Blender への切替でそれでもなければ、標準の起動ファイルから Layout を足す **[GUI 実測]**。詳細は `docs/reviews/field-1.md` の F2。
 8. 対象ワークスペースを表示。`start_workspace` があればそれ、次に割当済みのもの。割当済みがなければ、`workspace_names` と同名（末尾の `.001` などは無視）で未割当のものを割り当てて表示する。それもないときだけ `enter_operator` を 1 回実行する（既にあるのに呼ぶと `Maya-style.001` のように増える **[GUI 実測]**）。ワークスペースのタブから来た切替では何もしない。
    - `entered` が偽なら `enter_operator` を呼ぶ。アドオン自身の確認画面はマウス位置に出るため、直前に `cursor_warp()` で中央へ移す。ワークスペースができて割り当てたら `entered` を真にする（確認画面を取り消した場合は偽のまま）。
    - `entered` が真で `reenter_operator` があれば、そちらを呼ぶ。`reenter_prefs` は `{引数名: アドオンの Preferences の属性名}` で、今の値を引数に加える。確認画面が出ないので、マウスは動かさない。設定が読めなければ `enter_operator` に戻す。
@@ -107,7 +108,7 @@ tests/{unit,headless,gui,fixtures}/   tools/{setup_blender.sh,fetch_addons.sh}
 **失敗時**: 6 で失敗したら、今回入れたものを逆順に外して Blender プロファイルへ戻し（見た目は基準に Blender プロファイルの差分を重ねる）、エラーを `last_error` と UI に出す。例外でタイマーを止めない。
 **再入**: 実行中の要求は最後の 1 件だけ残す。
 
-**起動時**: Blender は Preferences にある全アドオンを先に有効化します。本拡張は最初のタイマーで Managed を整理します。.blend を指定した起動では、表示中のワークスペースの割当を前回のプロファイルより優先します。どのプロファイルにするかは 7.1 で決めます。
+**起動時**: Blender は Preferences にある全アドオンを先に有効化します。本拡張は最初のタイマーで Managed を整理します。**その回の中で外し終えます**（次の回に回すと、Maya の `start_in_maya_layout` が先にファイルを入れ替え、Splash も閉じる **[GUI 実測]**）。.blend を指定した起動では、表示中のワークスペースの割当を前回のプロファイルより優先します。どのプロファイルにするかは 7.1 で決めます。
 **ファイルを開いたとき**: `load_post`（persistent）から、表示中のワークスペースの割当に合わせます。
 **本拡張を無効化したとき**: Preferences に載っている Managed を有効に戻します。`unregister` 内で直接行わず、本拡張のモジュールに依存しない 1 回限りのタイマーで行います。Blender 終了時に再有効化が走らないためです。
 **Preferences との関係**: `default_set=False` なので Add-ons のチェックは入ったままです。ユーザーがチェックを外したアドオンは勝手に有効化せず、"Not enabled in Preferences" と表示します。
@@ -179,7 +180,7 @@ Blender の起動時と、本拡張を初めて有効にした直後に、"Choos
 
 | 場面 | 出し方 |
 |---|---|
-| Splash の絵がまだない（最初の 1 回、Blender の更新後） | 標準の Splash を出し、右隣に "Workspace" の列だけのパネルを並べる（D2）。このとき絵を保存する |
+| Splash の絵がまだない（最初の 1 回、Blender の更新後） | 標準の Splash を出し、右隣に下の「作業中の画面」と同じスクショ付きのパネルを並べる。このとき絵を保存する |
 | 帯が 1 つのエディターに収まらない | 絵もパネルの中に並べる（D3。2 コマに分かれる） |
 | 利用者が Splash を切っている、絵を保存できない、または帯の表示に失敗した（このときは絵を消して次の起動で撮り直す） | 下の「作業中の画面」に "Always Start with This" を足したものを中央に出す |
 
