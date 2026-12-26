@@ -39,6 +39,7 @@ def register():
     for cls in CLASSES:
         bpy.utils.register_class(cls)
     screen.register()
+    prefs.register()
     startup.suppress_splash()
     ui.add_menus()
     engine.on_switched = ui.add_menus
@@ -52,6 +53,7 @@ def register():
 def unregister():
     startup.restore_splash()
     screen.unregister()
+    prefs.unregister()
     watch.unregister()
     engine.restore_all()
     engine.stop()

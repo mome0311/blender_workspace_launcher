@@ -1,6 +1,7 @@
 """M2: Preferences の並べ替え・名前変更・削除を画面のクリックで確認する (実物、WSL_REAL=1)。
 
-引数: ボタンの座標 "down=x,y rename=x,y remove=x,y"。なければ画像を撮るだけ。
+引数: 座標 "menu=x,y down=x,y field=x,y menu2=x,y remove=x,y"。足りない所までで終わる。
+(行の右端のメニュー、その中の項目、開いている行の Name 欄)
 """
 import os
 import sys
@@ -52,18 +53,20 @@ def scenario():
     h.log("Preferences:", w.x, w.y, w.width, w.height)
     yield from shot("m2_prefs_before")
     clicks = {k: tuple(map(int, v.split(","))) for k, v in (a.split("=") for a in h.args())}
-    if not clicks:
+    if "menu" not in clicks:
         return
 
-    yield from press(*clicks["down"])  # Maya の行の下矢印
+    yield from press(*clicks["menu"])  # Maya の行の右端のメニュー
+    yield from shot("m2_prefs_menu")
+    if "down" not in clicks:
+        return
+    yield from press(*clicks["down"])  # Move Down
     h.check(names() == ["Nemo", "Maya"], f"並べ替え {names()}")
     yield from shot("m2_prefs_moved")
 
-    yield from press(*clicks["rename"])  # 上の行 (Nemo) の鉛筆
-    yield from shot("m2_prefs_rename")
-    yield from press(*clicks["field"])  # 入力欄を選び、全選択して打ち替える
+    x, y = clicks["field"]  # 開いている行 (Nemo) の Name を打ち替える
+    yield from press(x, y)
     w = prefs_window()
-    x, y = clicks["field"]
     w.event_simulate(type="A", value="PRESS", ctrl=True, x=x, y=y)
     w.event_simulate(type="A", value="RELEASE", ctrl=True, x=x, y=y)
     for char in "Comp":
@@ -72,11 +75,15 @@ def scenario():
     yield 0.5
     for value in ("PRESS", "RELEASE"):
         w.event_simulate(type="RET", value=value, x=x, y=y)
-    yield 1.0
-    yield from press(*clicks["ok"])
+    yield 1.5
     h.check(names() == ["Comp", "Maya"], f"名前変更 {names()}")
+    yield from shot("m2_prefs_rename")
 
-    yield from press(*clicks["remove"])  # 使用中の上の行の ×
+    yield from press(*clicks["menu2"])  # 使用中の上の行のメニュー
+    yield from shot("m2_prefs_menu2")
+    if "remove" not in clicks:
+        return
+    yield from press(*clicks["remove"])  # Remove
     yield 3.0
     data = L.module("store").load()
     wire = tuple(bpy.context.preferences.themes[0].view_3d.wire)

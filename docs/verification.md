@@ -412,3 +412,27 @@ Blender 5.2.6 / 5.3.1、実物のアドオン、Xvfb 1600x900 での結果です
 完了条件: `m4_real.py fresh` / `used` で Maya と Nemo は判定され、Node Wrangler と Rigify は判定されません (両版)。Rigify は Analyze で残留が出ます (レビューの記載と同じ)。
 
 画像 (Nemo を入れた直後、前 → 後): [修正前](verification/m4r1_before.png) → [修正後](verification/m4r1_after.png)。
+
+## 実機の不具合 1 (F1〜F4)
+
+5.2.6 / 5.3.1、実物のアドオン、Xvfb 1600x900。**実機 (Windows) では未確認**です。
+
+| 項目 | 直し方 | 確認 |
+|---|---|---|
+| F1 起動直後に Maya がファイルを入れ替える | 起動時の切替は、最初のタイマーの中で外し終える (`engine.start_now`) | `field1.py prep` → `boot` (0.1 秒待たせる)。Ask では初回に絵が保存され、2 回目に帯が出る |
+| F2 戻る先がない | 外す前に `allset.switch_mode(mode='BLENDER')`。それでもなければ標準の Layout を足す | `field1.py newscene`、`saved` → `restored` |
+| F3 初回にスクショがない | 標準の Splash の横にスクショ付きの一覧。Ask 以外では Preferences に説明 | `m35_start.py first` |
+| F4 Preferences (ユーザーが B 案を選択) | 1 プロファイル 1 行。開くのは 1 つだけ。並べ替えと削除は行のメニュー。名前はその場で書き換え | `m2_prefs.py menu=841,160 down=739,169 field=496,127 menu2=841,156 remove=729,135` (両版) |
+
+F2 の実装で、設計に書かれていない処理を 2 つ足しています。
+
+- 戻る操作の前に、読み込まれているほかのアドオンを先に外します。読み込まれたままだと、Nemo の解除が失敗します (`Unable to remove ... AK_T_puppet`、`restored` で再現)。
+- 戻る操作で増えたワークスペースを `blender` に割り当てるため、割当済みの中では直前に使っていたもの、Layout の順で開きます (名前順の先頭が開くのを避ける)。
+
+F4 の補足:
+
+- B 案の画像にない "Analyze Add-on…" は "Add Profile…" の横に置きました。"New: …" の行は一覧の下に出ます。
+- アドオンの行は表示名です。押すとそのアドオンを Preferences で開き、説明に内部名が出ます。
+- Look と Startup File Backups の中身、On Startup のプルダウンを開いた状態、警告アイコンは画像で確認していません。
+
+画像 (前 → 後): [今の画面](proposals/prefs_now.png) → [新しい画面](verification/f4_prefs.png)。

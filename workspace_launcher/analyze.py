@@ -10,10 +10,11 @@ _result = None  # (addon, 理由の一覧, 増えたワークスペース名)
 
 
 def title(addon):
-    """アドオンの表示名。"""
+    """アドオンの表示名。入っていないものは内部名。"""
     module = next((m for m in addon_utils.modules(refresh=False) if m.__name__ == addon), None)
-    info = addon_utils.module_bl_info(module) if module else {}
-    return info.get("name") or addon.rsplit(".", 1)[-1]
+    if not module:
+        return addon
+    return addon_utils.module_bl_info(module).get("name") or addon.rsplit(".", 1)[-1]
 
 
 def enabled():
