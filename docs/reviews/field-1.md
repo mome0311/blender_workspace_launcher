@@ -5,7 +5,7 @@
 | 報告 | 原因 | 直し方 |
 |---|---|---|
 | (a) Maya から Blender に戻すと配置が Maya のまま | 再現した（5.2 / 5.3）。戻る先の Blender のワークスペースがファイルにない | F1、F2 |
-| (b) Preferences が見にくい | 全部を同じ調子で縦に並べ、内部名を出している | F4（形はユーザーが選ぶ） |
+| (b) Preferences が見にくい | 全部を同じ調子で縦に並べ、内部名を出している | F4（B 案に決定） |
 | (c) 起動時の画面が出ないことがある | **「出ない」は再現できていない。** "On Startup" が Maya などのときと、.blend を開いた起動では、仕様で出ない | F3、実機で確認 |
 | (d) スクショのない画面になることがある | 初回は仕様でスクショのない形（D2）。加えて (a) と同じ原因で、絵を撮れず予備の画面が続く（再現した） | F1、F3 |
 
@@ -38,7 +38,7 @@ Maya Workflow Kit の案内で "Make Blender feel like Maya" を押すと、`may
 - D2（標準の Splash の横）のパネルを、スクショ付きの一覧（作業中の画面と同じパネル）に替える。`SIDE_PANEL` は消してよい。画像: `docs/proposals/start_first_with_pictures.png`。右に入らなければ中央に重ねる（今と同じ）。
 - "On Startup" が "Ask" と "Last Used" 以外のとき、Preferences に「起動時の画面は出しません。選び直すには左下のメニューを使います。」と出す。"Last Used" でも画面は出ないので、同じ説明を出してよい。
 
-### F4 Preferences の作り直し（P2、**ユーザーが形を選んでから**）
+### F4 Preferences の作り直し（P2、**B 案に決定**）
 `docs/proposals/preferences.md`。
 
 ## 直した後の確認（実装担当）

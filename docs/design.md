@@ -272,7 +272,7 @@ Nemo のように有効化だけでは何も変えず、ボタンを押して初
 - タブからの切替は Blender プロファイルから移るときの手段で、Maya ⇄ Nemo はメニューで切り替える。
 - ステータスバーを隠すアドオンに備え、Preferences の Profile 一覧からも切り替えられるようにし、"Choose Workspace…" は F3 の検索でも開けるようにする。
 - メニュー: Profile 一覧、"Choose Workspace…"、"Profile for This Workspace"、"Auto Switch with Workspace"、"Open in New Blender"（M5）、"Preferences…"。
-- Preferences: "On Startup"、Profile の一覧（追加 / 削除 / 並べ替え）、アドオンの割当、`start_workspace`、"Analyze"、"Base Look"、"Startup File"、最後のエラー。
+- Preferences: **1 プロファイル 1 行で、開いた 1 つだけ設定を出す**（ユーザー決定、B 案。画像は `docs/proposals/prefs_b.png`、細部は `docs/proposals/preferences.md`）。上から "On Startup"（プルダウン）、新しいアドオンの案内（あるときだけ）、Profile の一覧、"Add Profile…" と "Analyze Add-on…"、閉じた見出しの "Look" と "Startup File Backups"、最後のエラー。
 - 他アドオンの `draw` を包んで自分を表示させることはしません。包むと Nemo の復元処理が働かなくなるためです。
 
 ## 11. 動作確認

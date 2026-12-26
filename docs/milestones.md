@@ -84,7 +84,7 @@ M3 の承認後、M4 の前に行う。ユーザーが決めた形は D6（`docs
 
 ## M4.5 実機の不具合と Preferences
 
-v0.1.0-preview の実機の報告への対応。内容は `docs/reviews/field-1.md`（F1〜F3 は M4-r1 の修正と一緒に進めてよい）と `docs/proposals/preferences.md`（F4 はユーザーが形を選んでから）。
+v0.1.0-preview の実機の報告への対応。内容は `docs/reviews/field-1.md`（F1〜F3 は M4-r1 の修正と一緒に進めてよい）と `docs/proposals/preferences.md`（F4、B 案に決定）。
 
 完了条件: `field-1.md` の「直した後の確認」がすべて通る。
 
