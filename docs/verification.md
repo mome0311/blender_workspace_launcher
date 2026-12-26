@@ -293,3 +293,41 @@ Blender 5.2.6 LTS と 5.3.1、実物の Maya / Nemo。L2 は 24 件、`m1_*` / `
 L2 は 26 件、`m3_look.py` (`menu` を追加) は 5.2 と 5.3 で通ります。今回は `m1_*` / `m2_*` の L3 は再実行していません。
 `m3_look.py restore` の座標は、5.2 が `button=650,285 ok=585,199`、5.3 が `button=649,486 ok=594,486` です。
 画像 (前 → 後): `m3_choose_changed.png` → `m3_menu_restore.png` (メニュー)、`m3_restore_confirm.png` (確認画面)。
+
+## M3.5 選択画面を Splash 風にする
+
+Blender 5.2.6 / 5.3.1、実物のアドオン、Xvfb 1600x900 での結果です。
+
+| 完了条件 | 結果 | 確認方法 |
+|---|---|---|
+| 中央に出る。倍率 1.0 / 1.25 / 1.5 で左右 1px 以内・上下 5px 以内 | OK。上下は 190/188、140/144、76/75。左右は 1.0 と 1.25 で同じ。1.5 (D3) は `measure.py` が 246/243 と出すが、画素を読むとパネルは左右 245px | `m35_center.py start`、`measure.py` |
+| Workspace の各行の中央と右端で始まる | OK | `m35_start.py pick` |
+| 強調中の行のスクショだけ明るい (3 つ / 4 つ) | OK。画素で確認 | `check_bright.py` |
+| 入口はステータスバー左端の同じ位置に 1 つ。狭ければアイコンだけ、`show_statusbar` を切るとトップバー右側 | OK | `m35_entry.py` |
+| 作業中の画面から切り替えられる。使用中の行は閉じるだけ | OK | `m35_work.py` |
+| 閉じる / 行を選ぶ / New File / Recent Files / Open… / 無効化の後に帯・タイマー・描画が残らない | OK。無効化は作業中の画面で確認 | `m35_start.py close/show/pick`、`m35_work.py` |
+| 起動後に `show_splash` と `is_dirty` が元のまま。Splash を切った設定も変わらない | OK | `m35_start.py pick/off` |
+| 絵がない / 帯が収まらない / Splash を切っている場面でも選べる | OK (D2 / D3 / 中央の一覧) | `m35_start.py first/off`、`m35_center.py start 1.5` |
+| `bpy.data.images` に画像が残らない | OK | `m35_start.py`、`m35_work.py` |
+| M1〜M3 の回帰 | OK。L2 は 26 件ずつ | L2、`m1_*`、`m2_*`、`m3_look.py`、`v2_keymap.py` |
+
+画像 (前 → 後): [M2 の選択画面](verification/m2_choose.png) → [起動時の画面](verification/m35_start.png)。
+ほかに [D2](verification/m35_start_d2.png)、[D3](verification/m35_start_d3.png) (赤紫は測定用の代わりの絵)、[作業中の画面](verification/m35_work.png)、[入口のメニュー](verification/m35_entry_menu.png)。
+
+### 実装で分かったことと、設計との違い
+
+- ポップアップは `ui_scale` の再代入では描き直されません (`draw` が呼ばれない)。10 章の「画像を差し替えて再代入」では明るさが切り替わらないため、同じアイコンの画素を書き換えてから再代入しています。
+- ポップオーバーはボタンの文字を中央に寄せるので、行は空白で右を埋めた左寄せにしています。標準の Splash の `draw` は、layout を包んで同じ行にしています。
+- 最近のファイルは `template_recent_files` ではなく `recent-files.txt` を読みます (5.3 の Project Files も Recent に並びます)。
+- "Always Start with This" はプロパティではなく operator です。押すとパネルが閉じるので、帯を残して出し直します。
+- 自分で撮れないプロファイルの板は、画面の形のアイコンと名前です。
+- 切替前の「操作中」の判定から、本拡張の見張り役 (modal) を除いています。
+
+### 制限と未確認
+
+- 1600px・倍率 1.0 では、Maya の行の Script Editor と履歴が隠れます (10 章の制限。README を作るときに載せます)。
+- Xvfb では `screen.screenshot` が真っ黒になるため、Splash の絵の撮影は X 側の画像に差し替えて確認しました。**実機での撮影は未実施**です。
+- 実機の GPU と高 DPI は未実施です。
+- 帯の絵の部分を押すと、画面が閉じるだけです (Esc と同じ)。
+- 矢印キーでは明るい画像が変わりません (ポインタの位置だけを見るため)。実機では未確認です。
+- 3D Viewport 以外のエディターに帯が重なる場合は未確認です。
