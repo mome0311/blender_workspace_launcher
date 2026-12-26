@@ -260,12 +260,12 @@ class WorkspaceLauncherPreferences(bpy.types.AddonPreferences):
 
         layout.separator()
         layout.label(text="Profiles")
-        for profile in (model.find(data, model.BLENDER), *model.profiles(data)):
-            self._profile(layout.box(), context, data, profile)
         for addon in analyze.new_addons(model.summary(data)["seen"]):
             line = layout.row()
             line.label(text=f"New: {analyze.title(addon)}", icon="PLUGIN")
             line.operator("workspace_launcher.analyze", text="Analyze").addon = addon
+        for profile in (model.find(data, model.BLENDER), *model.profiles(data)):
+            self._profile(layout.box(), context, data, profile)
         row = layout.row()
         row.operator("workspace_launcher.add_profile", text="Add Profile…", icon="ADD")
         row.operator("workspace_launcher.analyze", text="Analyze Add-on…", icon="VIEWZOOM").only_new = False

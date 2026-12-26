@@ -431,7 +431,7 @@ F2 の実装で、設計に書かれていない処理を 2 つ足していま�
 
 F4 の補足:
 
-- B 案の画像にない "Analyze Add-on…" は "Add Profile…" の横に置きました。"New: …" の行は一覧の下に出ます。
+- "New: …" の行は "Profiles" の見出しのすぐ下、"Analyze Add-on…" は "Add Profile…" の右です。"New: …" の行は画像では確認していません。
 - アドオンの行は表示名です。押すとそのアドオンを Preferences で開き、説明に内部名が出ます。
 - Look と Startup File Backups の中身、On Startup のプルダウンを開いた状態、警告アイコンは画像で確認していません。
 
