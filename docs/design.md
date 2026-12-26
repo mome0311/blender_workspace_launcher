@@ -187,7 +187,7 @@ Blender の起動時と、本拡張を初めて有効にした直後に、"Choos
 
 **作業中の画面**（メニューから開く。画像は `docs/proposals/start_work_*.png`）
 
-ランチャーのメニュー（Maya は右上、Nemo はステータスバー、Blender は両方）、Blender の Window メニュー、F3 の "Choose Workspace…" から開く。起動時の画面の**右側だけ**を、ウィンドウの中央に出す **[GUI 実測]**。
+画面左下のランチャーのメニュー（どのプロファイルでも同じ位置。10 章）の "Choose Workspace…" から開く。Blender の Window メニューと F3 からも開ける。起動時の画面の**右側だけ**を、ウィンドウの中央に出す **[GUI 実測]**。
 
 | 項目 | 起動時 | 作業中 |
 |---|---|---|
@@ -259,18 +259,13 @@ Nemo のように有効化だけでは何も変えず、ボタンを押して初
 ## 10. UI
 
 - **本拡張独自のショートカットは設けません**（ユーザーの指示）。
-- **トップバー右側とステータスバーの両方**に、現プロファイル名のメニューを置く。片方だけでは足りません（Maya と Nemo の行は **[GUI 実測、5.3.1]**、Blender の行は M1-r2 のクリック確認でステータスバーのみ実測）。
-
-| 状態 | トップバー右側 | ステータスバー | Blender のワークスペースのタブ |
-|---|---|---|---|
-| Blender | 出る | 出る | 出る |
-| Maya モード | 出る | 出ない | 出ない |
-| Nemo | 出ない | 出る | 出ない（Nemo 独自のタブだけ） |
-
-- トップバーの `draw` は左右の領域で 1 回ずつ呼ばれるため、`context.region.alignment == 'RIGHT'` のときだけ描く。
-- メニューにはアイコンを付け、Maya 側が右上に出す "Maya | Blender" と見分けられるようにする。
+- **入口はステータスバーの左端に 1 つ**（ユーザーの指示: 開く場所をどのワークスペースでも同じにする。画像は `docs/proposals/entry_*.png`）。現プロファイル名のメニューを、Maya / Nemo / Blender のすべてで同じ位置に出す **[GUI 実測]**。M3.5 で変更し、それまでのトップバー右側とステータスバー右側の表示はやめる。
+  - `STATUSBAR_HT_header.prepend()` で先頭に足す。Maya 化アドオンは標準の `draw` だけを差し替えて追加分を残し、Nemo はステータスバーに触れない。トップバーは Nemo が全体を置き換えるので使えない。自前の `Header` クラスを足す方法は、表示されなかった。
+  - 幅は 5 単位に固定し、名前の長さで位置や大きさが変わらないようにする。
+  - ステータスバーの幅が 90 単位（`90 * 20 * ui_scale` px）未満なら、アイコンだけにする。Maya の行の右端にある履歴と Script Editor のボタンを押し出さないため（1920px・倍率 1.25 で両方残る）。1600px・倍率 1.0 では元から Script Editor が切れていて、履歴も隠れる。これは制限として README に書く。
+  - `show_statusbar` が切ってある画面では、トップバー右側に出す（`context.region.alignment == 'RIGHT'` のときだけ描く）。Nemo ではここにも出ないので、Preferences から切り替える。
 - タブからの切替は Blender プロファイルから移るときの手段で、Maya ⇄ Nemo はメニューで切り替える。
-- 両方とも隠すアドオンに備え、Preferences の Profile 一覧からも切り替えられるようにし、"Choose Workspace…" は F3 の検索でも開けるようにする。
+- ステータスバーを隠すアドオンに備え、Preferences の Profile 一覧からも切り替えられるようにし、"Choose Workspace…" は F3 の検索でも開けるようにする。
 - メニュー: Profile 一覧、"Choose Workspace…"、"Profile for This Workspace"、"Auto Switch with Workspace"、"Open in New Blender"（M5）、"Preferences…"。
 - Preferences: "On Startup"、Profile の一覧（追加 / 削除 / 並べ替え）、アドオンの割当、`start_workspace`、"Analyze"、"Base Look"、"Startup File"、最後のエラー。
 - 他アドオンの `draw` を包んで自分を表示させることはしません。包むと Nemo の復元処理が働かなくなるためです。
