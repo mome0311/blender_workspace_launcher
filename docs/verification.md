@@ -233,3 +233,22 @@ M2 でメニューの項目とアイコンが増えたため、`m1_setup.py` の
 - メニューの "Choose Workspace…" / "Profile for This Workspace" と、F3 検索からのクリック操作 (operator は直接呼んで確認)
 - Preferences のボタンのクリック (追加・アドオンの割当・削除は L2 で operator を確認。名前の変更と並べ替えは model の L1 のみ)
 - 実機の GPU / 高 DPI での、ダイアログの位置
+
+## M2 レビュー 1 回目の修正
+
+| 指摘 | 対応 | 確認 |
+|---|---|---|
+| P2 使用中の Profile を削除すると見た目が Blender 側に固定される | `active` を書き換えずに Blender への切替を要求する | L2、`m2_prefs.py` |
+| P2 Blender の行の Start Workspace が無視される | `blender_start_workspace` に保存する | L1、L2 |
+| P2 Nemo の Create で `after_keys` が戻る | 2 回目からは `EXEC_DEFAULT, look=False, keys=今の値`。`cursor_warp` は確認画面を出すときだけ | `m2_startup.py always/auto` (再起動後に確認画面なし、`after_keys` と見た目が残る、startup.blend 不変) |
+| P3 初回設定の画面が起動のたびに出る | 1 回だけ出す | `m2_once.py` (5.2) |
+| P3 右の欄に見出しがない | "Profile" / "Start Workspace" を追加 | `m2_choose.png` |
+| P3 operator の中で `release` が有効化する | タイマーから実行する | L2 |
+| P3 例外の後にメニューと表示が古い | 追記し直しと再描画を呼ぶ | 未確認 (例外の経路自体は L2) |
+| P3 中止を引き継いだ切替が "Last Used" に残らない | ユーザーが選んだ切替は記録する | L2 |
+
+追加で見つけて直したもの: "Rename Profile" の画面に内部の Profile ID の欄が出ていました。
+
+Preferences の並べ替え・名前変更・使用中の Profile の削除は、`m2_prefs.py` の画面クリックで確認しました (1600x900。座標は `down=812,166 rename=754,166 remove=841,166 field=693,157 ok=709,126`)。選択画面の座標は 5.2 と 5.3 で異なり、`m2_startup.py` がバージョンで切り替えます。
+
+M2 の節の「未実施」のうち、複数ウィンドウ、メニューのクリック、F3 検索はレビュー側が確認しました。今も未実施なのは、Preferences の "Add Profile" / "Add Add-on" のクリック、Nemo の確認画面を取り消した後にもう一度出ること、実機の GPU / 高 DPI での表示です。

@@ -14,13 +14,18 @@ def _enabled_addons(self, context):
 
 
 def _apply(data, released=()):
-    """編集を保存し、今のプロファイルの状態に合わせ直す。"""
-    if not model.find(data, data["active"]):
-        data["active"] = model.BLENDER
+    """編集を保存し、今のプロファイルの状態に合わせ直す。
+
+    使用中の Profile を削除したときは active を書き換えない。切替処理が、削除した
+    プロファイルの見た目を Blender のものとして記録しないようにするため。
+    """
     store.save(data)
-    engine.release(released)
-    if data["profiles"] or released:
-        engine.request(data["active"] or model.BLENDER, show=False)
+    active = data["active"]
+    removed = bool(active) and not model.find(data, active)
+    if released:
+        engine.release_later(released)
+    if data["profiles"] or released or removed:
+        engine.request(model.BLENDER if removed or not active else active, show=False)
 
 
 class WORKSPACELAUNCHER_OT_on_startup(bpy.types.Operator):
@@ -79,7 +84,7 @@ class WORKSPACELAUNCHER_OT_rename_profile(bpy.types.Operator):
     bl_label = "Rename Profile"
     bl_description = "プロファイルの名前を変えます"
 
-    profile: bpy.props.StringProperty()
+    profile: bpy.props.StringProperty(options={"HIDDEN"})  # 画面には ID を出さない
     name: bpy.props.StringProperty(name="Name")
 
     def invoke(self, context, event):

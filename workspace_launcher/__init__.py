@@ -34,6 +34,7 @@ def register():
         bpy.utils.register_class(cls)
     ui.add_menus()
     engine.on_switched = ui.add_menus
+    engine.on_enter = watch.prime
     watch.register()
     bpy.app.handlers.load_post.append(_on_load)
     bpy.app.timers.register(_startup, first_interval=0.0, persistent=True)

@@ -18,17 +18,23 @@ class Profile:
     start_workspace: str = ""
     appearance: dict = field(default_factory=dict)
     workspace_names: list = field(default_factory=list)
+    reenter_operator: str = ""   # 2 回目からの呼び出し
+    reenter_prefs: dict = field(default_factory=dict)   # {引数名: アドオン Preferences の属性名}
+    entered: bool = False        # enter_operator で一度ワークスペースを作ったか
 
 
-def new_profile(name, addons, enter_operator="", workspace_names=()):
+def new_profile(name, addons, enter_operator="", workspace_names=(),
+                reenter_operator="", reenter_prefs=None):
     return Profile(uuid.uuid4().hex, name, list(addons), enter_operator,
-                   workspace_names=list(workspace_names))
+                   workspace_names=list(workspace_names), reenter_operator=reenter_operator,
+                   reenter_prefs=dict(reenter_prefs or {}))
 
 
 def empty_data():
     return {"profiles": [], "active": "", "edits": {}, "owned": {}, "base": {},
             "blender_appearance": {}, "restart": {}, "unapplied": {}, "error": "",
-            "on_startup": ASK, "last": "", "auto_switch": True}
+            "on_startup": ASK, "last": "", "auto_switch": True,
+            "blender_start_workspace": "", "setup_done": False}
 
 
 def loads(text):
@@ -53,7 +59,8 @@ def add_profile(data, profile):
 def find(data, profile_id):
     """固定の Blender プロファイルを含めて探す。"""
     if profile_id == BLENDER:
-        return Profile(BLENDER, "Blender", appearance=data["blender_appearance"])
+        return Profile(BLENDER, "Blender", appearance=data["blender_appearance"],
+                       start_workspace=data["blender_start_workspace"])
     return next((p for p in profiles(data) if p.id == profile_id), None)
 
 
@@ -63,6 +70,24 @@ def set_appearance(data, profile_id, appearance):
     for p in data["profiles"]:
         if p["id"] == profile_id:
             p["appearance"] = appearance
+
+
+def set_start_workspace(data, profile_id, name):
+    if profile_id == BLENDER:
+        data["blender_start_workspace"] = name
+    for p in data["profiles"]:
+        if p["id"] == profile_id:
+            p["start_workspace"] = name
+
+
+def mark_entered(data, profile_id, workspace_names):
+    """アドオンのワークスペースが増えたら記録する。変わったときは True。"""
+    for p in data["profiles"]:
+        if p["id"] == profile_id and not p.get("entered") and any(
+                matches_workspace(n, p["workspace_names"]) for n in workspace_names):
+            p["entered"] = True
+            return True
+    return False
 
 
 def managed(data):

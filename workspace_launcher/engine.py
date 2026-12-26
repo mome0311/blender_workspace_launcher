@@ -18,6 +18,8 @@ _job = None
 _trusted = set()     # キー変更が Blender 側に正しく載っているアドオン
 _inactive = {}       # addon -> 有効化する前に無効だった標準キー
 on_switched = None   # 切替の後に呼ぶ (メニューの追記し直し)
+on_enter = None      # enter_operator を呼ぶ直前に呼ぶ (増えるワークスペースの監視)
+_released = []       # Managed でなくなり、有効に戻すアドオン
 free_workspace = ""  # 直前に表示していた未割当のワークスペース (watch が更新する)
 _retry_initial = False   # 中止した initial は、次の要求に引き継ぐ
 
@@ -31,7 +33,7 @@ def trust_loaded(addons):
 
 
 def busy_switching():
-    return _job is not None or _pending is not None
+    return _job is not None or _pending is not None or bool(_released)
 
 
 def request(profile_id, initial=False, show=True):
@@ -41,9 +43,20 @@ def request(profile_id, initial=False, show=True):
     対象だけを入れ直す。まだ実行していない initial は、後の要求に引き継ぐ。
     """
     global _pending
+    record = not initial  # ユーザーが選んだ切替は "Last Used" に残す
     if _retry_initial or (_pending and _pending[1]):
         initial = True
-    _pending = (profile_id, initial, show)
+    _pending = (profile_id, initial, show, record)
+    _schedule()
+
+
+def release_later(addons):
+    """operator の中からはアドオンを有効化せず、タイマーから実行する。"""
+    _released.extend(addons)
+    _schedule()
+
+
+def _schedule():
     if not bpy.app.timers.is_registered(_tick):
         bpy.app.timers.register(_tick, first_interval=0.01, persistent=True)
 
@@ -58,6 +71,7 @@ def stop():
     global _pending, _job, _retry_initial
     _pending = _job = None
     _retry_initial = False
+    _released.clear()
     _inactive.clear()  # モジュールは残るため、入れ直しの後に誤った残留を出さないようにする
     _trusted.clear()
     if bpy.app.timers.is_registered(_tick):
@@ -67,6 +81,12 @@ def stop():
 def _tick():
     global _pending, _job
     if _job is None:
+        if _released:
+            addons, _released[:] = list(_released), []
+            try:
+                release(addons)
+            except Exception:
+                traceback.print_exc()
         if _pending is None:
             return None
         _job, _pending = _switch(*_pending), None
@@ -101,6 +121,9 @@ def _fall_back(message):
         traceback.print_exc()
     data["error"] = message
     store.save(data)
+    if on_switched:
+        on_switched()
+    redraw()
 
 
 def _operator_busy(managed):
@@ -200,7 +223,7 @@ def _remove_revived_tools(before):
             items[:] = list(_without(items, revived))
 
 
-def _switch(target_id, initial=False, show=True):
+def _switch(target_id, initial=False, show=True, record=None):
     global _retry_initial
     data = store.load()
     target = model.find(data, target_id)
@@ -274,7 +297,7 @@ def _switch(target_id, initial=False, show=True):
     if failed or active != target.id:
         appearance.apply(model.overlay(data["base"], target.appearance))
     data["active"] = target.id
-    if not initial and not failed:
+    if (not initial if record is None else record) and not failed:
         data["last"] = target.id
     _retry_initial = False
     store.save(data)
@@ -310,10 +333,13 @@ def _show_workspace(profile):
         existing[0][WORKSPACE_KEY] = profile.id  # 前からあるものは割り当てて使う
         window.workspace = existing[0]
     elif profile.enter_operator:
-        idname, context, kwargs = model.parse_call(profile.enter_operator)
+        idname, context, kwargs = _enter_call(profile)
         module, name = idname.split(".")
-        # アドオン自身の確認画面はマウス位置に出るため、画面の中央で開く
-        window.cursor_warp(window.width // 2, window.height // 2)
+        if on_enter:
+            on_enter()
+        if context.startswith("INVOKE"):
+            # アドオン自身の確認画面はマウス位置に出るため、画面の中央で開く
+            window.cursor_warp(window.width // 2, window.height // 2)
         with bpy.context.temp_override(window=window):
             getattr(getattr(bpy.ops, module), name)(context, **kwargs)
     elif window.workspace.get(WORKSPACE_KEY) not in (None, profile.id):
@@ -321,6 +347,23 @@ def _show_workspace(profile):
                 if w and WORKSPACE_KEY not in w]
         if free:
             window.workspace = free[0]
+
+
+def _enter_call(profile):
+    """(idname, context, 引数)。一度作った後は、確認画面を出さない呼び出しを使う。"""
+    if profile.entered and profile.reenter_operator:
+        idname, context, kwargs = model.parse_call(profile.reenter_operator)
+        enabled = bpy.context.preferences.addons
+        for argument, attribute in profile.reenter_prefs.items():
+            for addon in profile.addons:
+                prefs = enabled[addon].preferences if addon in enabled.keys() else None
+                if hasattr(prefs, attribute):
+                    kwargs[argument] = getattr(prefs, attribute)
+                    break
+            else:  # 設定が読めなければ、既定値で上書きしないように最初の呼び出しに戻す
+                return model.parse_call(profile.enter_operator)
+        return idname, context, kwargs
+    return model.parse_call(profile.enter_operator)
 
 
 def release(addons):

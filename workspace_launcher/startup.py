@@ -29,8 +29,8 @@ def create_profiles():
     """既知アドオンの Profile を作り、Blender プロファイルにする。作った module の一覧を返す。"""
     data = store.load()
     found = known_addons(data)
-    for module, (name, operator, workspaces) in found:
-        model.add_profile(data, model.new_profile(name, [module], operator, workspaces))
+    for module, (name, *info) in found:
+        model.add_profile(data, model.new_profile(name, [module], *info))
     if found:
         engine.trust_loaded([m for m, _ in found])  # 一度も外していないので、そのまま記録できる
         store.save(data)
@@ -67,7 +67,10 @@ def begin():
         return
     data = store.load()
     if not data["profiles"]:
-        if not bpy.data.filepath:
+        # 案内は 1 回だけ。以後はメニューの "Choose Workspace…" や Preferences から作る
+        if not bpy.data.filepath and not data["setup_done"]:
+            data["setup_done"] = True
+            store.save(data)
             open_dialog("setup")
         return
     saved = model.find(data, data["active"]) or model.find(data, model.BLENDER)
@@ -114,6 +117,9 @@ class WORKSPACELAUNCHER_OT_choose(bpy.types.Operator):
 
     def draw(self, context):
         column = self.layout.column()
+        head = column.split(factor=0.5)
+        head.label(text="Profile")
+        head.label(text="Start Workspace")
         for row in self.rows:
             split = column.split(factor=0.5)
             split.prop_enum(self, "profile", row.profile)
@@ -123,10 +129,8 @@ class WORKSPACELAUNCHER_OT_choose(bpy.types.Operator):
 
     def execute(self, context):
         data = store.load()
-        for entry in data["profiles"]:
-            row = next((r for r in self.rows if r.profile == entry["id"]), None)
-            if row:
-                entry["start_workspace"] = row.workspace
+        for row in self.rows:
+            model.set_start_workspace(data, row.profile, row.workspace)
         if self.always:
             data["on_startup"] = self.profile
         store.save(data)

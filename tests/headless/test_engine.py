@@ -172,3 +172,60 @@ def test_preferences_edits(wl, ids):
     assert SHARED in loaded() and model.find(store.load(), extra) is None
     assert store.load()["error"] == ""
     engine.stop()
+
+
+def test_removing_active_profile_restores_blender_look(wl, ids):
+    engine, store, model = wl["engine"], wl["store"], wl["model"]
+    ops = bpy.ops.workspace_launcher
+    engine.run(ids["blender"])
+    theme = bpy.context.preferences.themes[0].view_3d
+    base = tuple(theme.wire)
+    ops.add_profile(name="Look")
+    look = model.profiles(store.load())[-1].id
+    engine.run(look)
+    theme.wire = (1.0, 0.0, 0.0)
+    blender_before = store.load()["blender_appearance"]
+    ops.edit_profile(profile=look, action="remove")
+    while engine.busy_switching():
+        engine._tick()
+    data = store.load()
+    assert data["active"] == model.BLENDER and data["error"] == ""
+    assert tuple(theme.wire) == pytest.approx(base)
+    assert data["blender_appearance"] == blender_before
+    engine.stop()
+
+
+def test_chooser_saves_blender_start_workspace(wl, ids):
+    engine, store, model = wl["engine"], wl["store"], wl["model"]
+    bpy.ops.workspace_launcher.choose(
+        "EXEC_DEFAULT", profile=model.BLENDER,
+        rows=[{"name": "0", "profile": model.BLENDER, "workspace": "Modeling"}])
+    assert model.find(store.load(), model.BLENDER).start_workspace == "Modeling"
+    engine.stop()
+    data = store.load()
+    model.set_start_workspace(data, model.BLENDER, "")
+    store.save(data)
+
+
+def test_enter_call_falls_back_without_preferences(wl, ids):
+    engine, model = wl["engine"], wl["model"]
+    profile = model.new_profile("P", [MAYA], "a.b('INVOKE_DEFAULT')", (),
+                                "a.b('EXEC_DEFAULT', look=False)", {})
+    assert engine._enter_call(profile)[1] == "INVOKE_DEFAULT"
+    profile.entered = True
+    assert engine._enter_call(profile) == ("a.b", "EXEC_DEFAULT", {"look": False})
+    profile.reenter_prefs = {"keys": "after_keys"}  # 模擬には Preferences がない
+    assert engine._enter_call(profile)[1] == "INVOKE_DEFAULT"
+
+
+def test_choice_after_cancelled_initial_is_remembered(wl, ids, monkeypatch):
+    engine, store = wl["engine"], wl["store"]
+    engine.run(ids["blender"])
+    monkeypatch.setattr(engine, "_operator_busy", lambda managed: True)
+    engine.run(ids["nemo"], initial=True)
+    monkeypatch.undo()
+    engine.request(ids["maya"])
+    while engine.busy_switching():
+        engine._tick()
+    assert store.load()["last"] == ids["maya"]
+    engine.stop()

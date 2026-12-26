@@ -2,7 +2,7 @@
 import bpy
 from bpy.app.handlers import persistent
 
-from . import engine, store
+from . import engine, model, store
 
 INTERVAL = 0.25
 
@@ -18,6 +18,13 @@ def reset(*_):
     _seen = None
 
 
+def prime():
+    """まだ一度も見ていなければ、今あるワークスペースを覚える。"""
+    global _seen
+    if _seen is None:
+        _seen = {space.session_uid for space in bpy.data.workspaces}
+
+
 def _tick():
     global _seen
     if engine.busy_switching():
@@ -27,9 +34,14 @@ def _tick():
     active = summary["active"]
     spaces = list(bpy.data.workspaces)
     if _seen is not None and active:
-        for space in spaces:
-            if space.session_uid not in _seen and engine.WORKSPACE_KEY not in space:
+        new = [space for space in spaces if space.session_uid not in _seen]
+        for space in new:
+            if engine.WORKSPACE_KEY not in space:
                 space[engine.WORKSPACE_KEY] = active
+        if new:
+            data = store.load()
+            if model.mark_entered(data, active, [space.name for space in new]):
+                store.save(data)
     _seen = {space.session_uid for space in spaces}
 
     changed = None

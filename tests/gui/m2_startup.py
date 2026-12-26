@@ -4,6 +4,7 @@
 画面の座標は 1600x900 の固定ウィンドウで、中央に出たダイアログのもの。
 """
 import hashlib
+import json
 import os
 import sys
 
@@ -15,11 +16,23 @@ import launcher as L
 
 V53 = bpy.app.version >= (5, 3)
 CREATE = (745, 449) if V53 else (735, 411)
-RADIO = {"Maya": (554, 442), "Nemo": (554, 418), "blender": (554, 396)}
-ALWAYS, START = (470, 366), (744, 334)
+RADIO = {"Maya": (554, 418), "Nemo": (554, 395), "blender": (554, 372)}
+ALWAYS, START = (470, 342), (744, 310)
 if V53:  # 5.3 はダイアログが一回り大きい
     RADIO = {"Maya": (552, 558), "Nemo": (552, 534), "blender": (552, 511)}
     ALWAYS, START = (470, 480), (744, 449)
+
+
+def nemo_state():
+    """Nemo の確認画面の Create で上書きされうる値と、ユーザーが変えた見た目。"""
+    prefs = bpy.context.preferences
+    return {"after_keys": prefs.addons[L.NEMO].preferences.after_keys,
+            "wire": [round(v, 2) for v in prefs.themes[0].view_3d.wire],
+            "font": prefs.view.font_path_ui}
+
+
+def entered():
+    return next(p["entered"] for p in data()["profiles"] if p["name"] == "Nemo")
 
 
 def startup_hash():
@@ -32,6 +45,9 @@ def shot(name):
     h.redraw()
     yield 1.0
     h.screenshot(name)
+
+
+STATE = os.path.join(os.environ.get("WSL_USER_RESOURCES", "."), "nemo_state.json")
 
 
 def data():
@@ -164,14 +180,23 @@ def scenario():
         yield from shot("m2_nemo")
         check_profile("Nemo", "Motion")
         h.check(data()["on_startup"] == L.profile_id("Nemo"), "Always Start with This が保存される")
+        h.check(entered(), "一度作ったことが保存される")
+        # 次の起動で残ることを見るため、キー設定と見た目を変える
+        bpy.context.preferences.addons[L.NEMO].preferences.after_keys = False
+        bpy.context.preferences.themes[0].view_3d.wire = (1.0, 0.0, 0.0)
+        with open(STATE, "w") as f:
+            json.dump(nemo_state(), f)
         L.save_prefs()
     elif phase == "auto":
         yield from settle()
         yield 3.0
-        h.key("RET", 800, 450)  # Nemo 自身の確認画面 (画面の中央に出る)
         yield 5.0
         yield from shot("m2_auto")
-        check_profile("Nemo", "Motion")
+        check_profile("Nemo", "Motion")  # キーは押していないので、確認画面なしで開いている
+        with open(STATE) as f:
+            saved = json.load(f)
+        h.check(nemo_state() == saved and not saved["after_keys"],
+                f"Nemo のキー設定と見た目が残る {nemo_state()}")
     elif phase == "blend":
         yield from settle()
         yield 3.0

@@ -33,7 +33,7 @@ def install(enter=("Maya", "Nemo")):
     data = store.load()
     for name, mod, key in (("Maya", MAYA, "allset"), ("Nemo", NEMO, "nemo_kit")):
         operator = known[key][1] if name in enter and REAL else ""
-        model.add_profile(data, model.new_profile(name, [mod], operator, known[key][2]))
+        model.add_profile(data, model.new_profile(name, [mod], operator, *known[key][2:]))
     data["on_startup"] = model.LAST  # 選択画面を出さない (m2_startup.py で確認する)
     store.save(data)
     module("engine").trust_loaded([MAYA, NEMO])

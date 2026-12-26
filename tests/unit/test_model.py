@@ -84,3 +84,14 @@ def test_edit_profile():
     model.edit_profile(d, b, "remove")
     assert [(p.name, p.addons) for p in model.profiles(d)] == [("Z", ["shared", "c"])]
     assert d["on_startup"] == model.ASK
+
+
+def test_blender_start_workspace_and_entered():
+    d = data()
+    a = model.profiles(d)[0].id
+    model.set_start_workspace(d, model.BLENDER, "Modeling")
+    assert model.find(d, model.BLENDER).start_workspace == "Modeling"
+    d["profiles"][0]["workspace_names"] = ["Motion"]
+    assert not model.mark_entered(d, a, ["Layout.001"])
+    assert model.mark_entered(d, a, ["Motion.001"])
+    assert model.profiles(d)[0].entered and not model.mark_entered(d, a, ["Motion"])
