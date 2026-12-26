@@ -49,6 +49,7 @@
 - 両プロファイルと Blender の画像を `docs/verification/` に置く
 
 ## M3 基準の見た目の UI と起動ファイル
+- 最初のコミットで M2-r2 の P3 を直す（本拡張を先に入れ、後からアドオンを有効にしても、次の起動で案内が 1 回出る）
 - "Set Current Look as Base"、`startup_file.py`、上書き検知時に選択画面へ "Restore Startup File…" を表示
 
 完了条件: プロファイル別の見た目が再起動後も保たれる。基準を取り直せる。startup.blend の復元が動き、復元前の現物も残る
