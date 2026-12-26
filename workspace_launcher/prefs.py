@@ -1,7 +1,4 @@
 """Preferences 画面: On Startup、Profile の一覧、アドオンの割当、最後のエラー。"""
-import os
-import time
-
 import bpy
 
 from . import engine, model, startup_file, store
@@ -198,14 +195,12 @@ class WorkspaceLauncherPreferences(bpy.types.AddonPreferences):
         layout.separator()
         layout.label(text="Startup File")
         made = startup_file.backups()
-        current = startup_file.digest(startup_file.path())
+        current = startup_file.current_digest()
         if not made:
             layout.label(text="No backup yet")
         for name, digest in reversed(made):
-            saved = os.path.getmtime(os.path.join(startup_file.folder(), name))
             line = layout.row()
-            line.label(text=time.strftime("%Y-%m-%d %H:%M", time.localtime(saved))
-                       + (" (current)" if digest == current else ""))
+            line.label(text=startup_file.saved_time(name) + (" (current)" if digest == current else ""))
             if digest != current:
                 line.operator("workspace_launcher.restore_startup",
                               text="Restore Startup File…").backup = name

@@ -84,6 +84,10 @@ class WORKSPACELAUNCHER_MT_profiles(bpy.types.Menu):
         layout.operator("workspace_launcher.auto_switch",
                         icon="CHECKBOX_HLT" if summary.get("auto_switch", True) else "CHECKBOX_DEHLT")
         layout.operator("preferences.addon_show", text="Preferences…").module = __package__
+        if summary.get("startup_changed"):  # 選択画面を出さない設定でも気づけるように
+            layout.separator()
+            layout.operator("workspace_launcher.restore_startup",
+                            text="Restore Startup File…", icon="ERROR")
         if summary["error"]:
             layout.separator()
             layout.label(text=summary["error"], icon="ERROR")

@@ -279,3 +279,17 @@ Blender 5.2.6 LTS と 5.3.1、実物の Maya / Nemo。L2 は 24 件、`m1_*` / `
 
 - "Set Current Look as Base" と Preferences の "Restore Startup File…" のクリック
 - 実機の GPU / 高 DPI
+
+## M3 レビュー 1 回目の修正
+
+| 指摘 | 対応 | 確認 |
+|---|---|---|
+| P1 戻した内容が、次の上書きで控えから消える | `restore()` の最後で控える。同じ内容の控えは、複製せず最新にする | L2 |
+| P2 知らせる前に 2 回変わると、戻り先がずれる | `startup_changed` の間は `startup_previous` を保ち、その控えは整理しない。元の内容に戻れば知らせない | L2 |
+| P3 Ask 以外だと上書きに気づけない | メニューに "Restore Startup File…" を出す | `m3_look.py menu` |
+| P3 Preferences の描画で毎回ファイル全体を読む | 更新日時とサイズが同じなら前の結果を使う | 未計測 |
+| P3 確認画面にどの控えかが出ない | 控えの日時と、今のファイルも控えに残ることを表示 | `m3_restore_confirm.png` |
+
+L2 は 26 件、`m3_look.py` (`menu` を追加) は 5.2 と 5.3 で通ります。今回は `m1_*` / `m2_*` の L3 は再実行していません。
+`m3_look.py restore` の座標は、5.2 が `button=650,285 ok=585,199`、5.3 が `button=649,486 ok=594,486` です。
+画像 (前 → 後): `m3_choose_changed.png` → `m3_menu_restore.png` (メニュー)、`m3_restore_confirm.png` (確認画面)。

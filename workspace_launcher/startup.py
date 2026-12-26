@@ -187,12 +187,19 @@ class WORKSPACELAUNCHER_OT_restore_startup(bpy.types.Operator):
     backup: bpy.props.StringProperty(options={"HIDDEN", "SKIP_SAVE"})
 
     def invoke(self, context, event):
+        target = startup_file.source(store.load(), self.backup)
+        if target is None:
+            self.report({"WARNING"}, "No backup to restore")
+            return {"CANCELLED"}
+        self.when = (f"{startup_file.saved_time(target)} の控え" if target
+                     else "起動ファイルがない状態 (Blender の初期状態)")
         return context.window_manager.invoke_props_dialog(self, width=420, confirm_text="Restore")
 
     def draw(self, context):
         column = self.layout.column()
-        column.label(text="startup.blend を控えから戻します。")
-        column.label(text="次の起動と File > New から反映されます。")
+        column.label(text="startup.blend を次の状態に戻します。")
+        column.label(text=self.when)
+        column.label(text="今のファイルも控えに残ります。次の起動と File > New から反映されます。")
 
     def execute(self, context):
         data = store.load()

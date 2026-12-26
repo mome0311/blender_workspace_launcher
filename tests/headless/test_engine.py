@@ -266,3 +266,57 @@ def test_startup_file_backup_and_restore(wl, ids):
     assert len(startup_file.backups()) == startup_file.KEEP
     assert not startup_file.restore(data, "../x.blend")
     os.remove(file)
+
+
+@pytest.fixture
+def startup(wl):
+    """空の控えと、startup.blend を書く関数。"""
+    module = importlib.import_module(LAUNCHER + ".startup_file")
+
+    def write(text):
+        os.makedirs(os.path.dirname(module.path()), exist_ok=True)
+        with open(module.path(), "w") as f:
+            f.write(text)
+
+    def read():
+        with open(module.path()) as f:
+            return f.read()
+
+    def clear():
+        for name, _ in module.backups():
+            os.remove(os.path.join(module.folder(), name))
+        if os.path.exists(module.path()):
+            os.remove(module.path())
+
+    clear()
+    yield module, write, read, wl["model"].empty_data()
+    clear()
+
+
+def test_restored_oldest_survives_next_overwrite(startup):
+    module, write, read, data = startup
+    for text in "ABCDE":
+        write(text)
+        module.check(data)
+        data["startup_changed"] = False  # 知らせた
+    oldest = module.backups()[0][0]
+    assert module.restore(data, oldest) and read() == "A"
+    write("X")
+    assert module.check(data)
+    assert module.restore(data) and read() == "A"
+
+
+def test_restore_goes_back_before_the_first_unnoticed_change(startup):
+    module, write, read, data = startup
+    write("A")
+    module.check(data)
+    for text in "BCDEFGH":  # 知らせる前に何度も変わる
+        write(text)
+        module.check(data)
+    assert len(module.backups()) == module.KEEP
+    assert module.restore(data) and read() == "A"
+    write("B")
+    module.check(data)
+    write("A")  # 元に戻っていれば知らせない
+    module.check(data)
+    assert not data["startup_changed"]

@@ -8,6 +8,7 @@ import hashlib
 import os
 import re
 import shutil
+import time
 
 import bpy
 
@@ -31,35 +32,70 @@ def digest(file):
         return hashlib.sha256(f.read()).hexdigest()
 
 
+_cache = {}
+
+
+def current_digest():
+    """描画用。更新日時とサイズが同じ間は、前の結果を使う。"""
+    try:
+        stat = os.stat(path())
+    except OSError:
+        return ""
+    key = (path(), stat.st_mtime_ns, stat.st_size)
+    if key not in _cache:
+        _cache.clear()
+        _cache[key] = digest(path())
+    return _cache[key]
+
+
+def saved_time(name):
+    saved = os.path.getmtime(os.path.join(folder(), name))
+    return time.strftime("%Y-%m-%d %H:%M", time.localtime(saved))
+
+
 def backups():
     """[(ファイル名, ハッシュ)] 古い順。"""
     found = [(m.group(0), m.group(2)) for m in map(_NAME.match, sorted(os.listdir(folder()))) if m]
     return found
 
 
-def backup():
-    """今の startup.blend の控えを取る。直前の控えと同じ内容なら作らない。"""
+def backup(protect=None):
+    """今の startup.blend を最新の控えにする。同じ内容の控えがあれば、それを最新にする。
+
+    protect のハッシュの控えは、整理で消さない。
+    """
     current = digest(path())
     made = backups()
     if not current or (made and made[-1][1] == current):
         return
     number = int(made[-1][0][:6]) + 1 if made else 1
-    shutil.copy2(path(), os.path.join(folder(), f"{number:06d}-{current}.blend"))
-    for name, _ in backups()[:-KEEP]:
+    target = os.path.join(folder(), f"{number:06d}-{current}.blend")
+    same = next((n for n, d in made if d == current), None)
+    if same:
+        os.replace(os.path.join(folder(), same), target)
+    else:
+        shutil.copy2(path(), target)
+    made = backups()
+    removable = [n for n, d in made[:-1] if d != protect]
+    for name in removable[:max(len(made) - KEEP, 0)]:
         os.remove(os.path.join(folder(), name))
 
 
 def check(data):
-    """前回から変わっていたら控えを取って記録する。data を変えたら True。"""
+    """前回から変わっていたら控えを取って記録する。data を変えたら True。
+
+    利用者に知らせるまで (startup_changed の間) は、戻り先を最初の変更の前のままにする。
+    """
     current = digest(path())
     previous = data["startup_hash"]
     if current == previous:
         return False
-    backup()
-    data["startup_hash"] = current
     if previous is not None:  # 初回は比べる相手がない
-        data["startup_changed"] = True
-        data["startup_previous"] = previous
+        if not data["startup_changed"]:
+            data["startup_previous"] = previous
+        data["startup_changed"] = current != data["startup_previous"]
+    backup(data["startup_previous"] if data["startup_changed"] else None)
+    data["startup_hash"] = current
     return True
 
 
@@ -92,6 +128,7 @@ def restore(data, name=""):
         with open(temporary, "wb") as f:
             f.write(content)
         os.replace(temporary, path())
+    backup()  # 戻した内容が、次の上書きと整理で失われないように最新にする
     data["startup_hash"] = digest(path())
     data["startup_changed"] = False
     return True

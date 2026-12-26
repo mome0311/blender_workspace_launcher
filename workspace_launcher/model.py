@@ -138,7 +138,7 @@ def summary(data):
             note += " (Keymap edits not applied)"
         rows.append([profile.id, profile.name, note])
     return {"profiles": rows, "active": data["active"], "error": data["error"],
-            "auto_switch": data["auto_switch"]}
+            "auto_switch": data["auto_switch"], "startup_changed": data["startup_changed"]}
 
 
 def rebase(data, look):
