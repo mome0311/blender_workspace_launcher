@@ -252,3 +252,30 @@ M2 でメニューの項目とアイコンが増えたため、`m1_setup.py` の
 Preferences の並べ替え・名前変更・使用中の Profile の削除は、`m2_prefs.py` の画面クリックで確認しました (1600x900。座標は 5.2 が `down=812,166 rename=754,166 remove=841,166 field=693,157 ok=709,126`、5.3 は `field=693,196 ok=708,165` に変わります)。選択画面の座標は 5.2 と 5.3 で異なり、`m2_startup.py` がバージョンで切り替えます。
 
 M2 の節の「未実施」のうち、複数ウィンドウ、メニューのクリック、F3 検索はレビュー側が確認しました。今も未実施なのは、Preferences の "Add Profile" / "Add Add-on" のクリック、Nemo の確認画面を取り消した後にもう一度出ること、実機の GPU / 高 DPI での表示です。
+
+## M3 基準の見た目と起動ファイル
+
+Blender 5.2.6 LTS と 5.3.1、実物の Maya / Nemo。L2 は 24 件、`m1_*` / `m2_*` / `v2_keymap` の回帰も両版で通ります (`m3_look.py` 追加後に実行)。
+
+| 完了条件 | 結果 | 確認 |
+| --- | --- | --- |
+| プロファイル別の見た目が再起動後も保たれる | OK | `m3_look.py prep/check` |
+| 基準を取り直せる | OK。Blender と使用中のプロファイルは今の見た目になり、他は変えてある項目だけを保つ | L1、`m3_look.py check` (operator を直接呼んで確認) |
+| startup.blend の復元が動き、復元前の現物も残る | OK。選択画面のボタンと確認画面をクリック | L2、`m3_look.py overwrite/restore/after` |
+| M2-r2 P3: 後からアドオンを入れると案内が 1 回出る | OK | L1、`m2_once.py` |
+
+`m3_look.py restore` の座標は、5.2 が `button=650,285 ok=586,223`、5.3 が `button=649,486 ok=594,486` です。
+上書きは `wm.save_homefile()` で再現しました (Nemo の "Always start this way" と同じ保存)。
+
+画像 (前 → 後): `m2_choose.png` → `m3_choose_changed.png` (上書きを検知した選択画面)、`m2_menu_blender.png` → `m3_menu_setup.png` (Profile がないときのメニュー)、`m3_preferences.png`。
+
+### 設計の解釈 (確認してください)
+
+- 基準の取り直しでは、他のプロファイルの差分をそのまま持ちます。初回の基準が Nemo 色だった場合、差分が空の Nemo は新しい基準の色になります (Nemo 側で見た目を適用し直すと戻ります)。
+- 上書きの検知は「前回の起動から内容が変わった」で判断するため、利用者が自分で "Save Startup File" した場合も 1 回出ます。"Start" を押すと次の起動からは出ません。
+- 本拡張を入れる前に上書きされていた場合は、控えがないので戻せません。
+
+### 未実施
+
+- "Set Current Look as Base" と Preferences の "Restore Startup File…" のクリック
+- 実機の GPU / 高 DPI
