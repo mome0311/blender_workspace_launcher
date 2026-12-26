@@ -34,7 +34,7 @@ def scenario():
     startup.open_dialog = original
     h.key("ESC", 800, 450)  # Maya の Welcome
     yield 1.0
-    h.click(1433, 886)
+    h.click(14, 12)
     yield 1.0
     h.screenshot("m2_once_menu")
 

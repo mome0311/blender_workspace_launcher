@@ -104,40 +104,52 @@ def _draw_window_menu(self, context):
     _draw_entry(self.layout, store.summary())  # F3 でも探せる
 
 
-def _draw_menu(layout):
+MENU_UNITS = 5  # 名前の長さで位置や大きさが変わらない幅
+NARROW_UNITS = 90  # これより狭いステータスバーでは、右端のボタンを押し出さないようアイコンだけ
+
+
+def _draw_menu(layout, compact=False):
     summary = store.summary()
     name = next((n for i, n, _ in summary["profiles"] if i == summary["active"]), "Launcher")
-    layout.menu("WORKSPACELAUNCHER_MT_profiles", text=name, icon="WORKSPACE")
+    row = layout.row()
+    if not compact:
+        row.ui_units_x = MENU_UNITS
+    row.menu("WORKSPACELAUNCHER_MT_profiles", text="" if compact else name, icon="WORKSPACE")
 
 
 def draw_statusbar(self, context):
-    _draw_menu(self.layout)
+    """ステータスバーの左端。どのプロファイルでも同じ位置 (設計書 10 章)。"""
+    narrow = context.region.width < NARROW_UNITS * 20 * context.preferences.system.ui_scale
+    _draw_menu(self.layout, compact=narrow)
 
 
 def draw_topbar(self, context):
-    if context.region.alignment == "RIGHT":  # draw は左右の領域で 1 回ずつ呼ばれる
+    """ステータスバーを切ってある画面だけ、トップバー右側に出す。"""
+    if context.region.alignment == "RIGHT" and not context.screen.show_statusbar:
         _draw_menu(self.layout)
 
 
 def _menu_targets():
-    return ((bpy.types.STATUSBAR_HT_header, draw_statusbar),
-            (bpy.types.TOPBAR_HT_upper_bar, draw_topbar))
+    """(ヘッダー, 描画関数, 先頭に足すか)"""
+    return ((bpy.types.STATUSBAR_HT_header, draw_statusbar, True),
+            (bpy.types.TOPBAR_HT_upper_bar, draw_topbar, False))
 
 
 def add_menus():
     """メニューの追記がなければ足す。他アドオンが draw を置き換えている間は包まない。"""
-    for header, function in (*_menu_targets(), (bpy.types.TOPBAR_MT_window, _draw_window_menu)):
+    for header, function, first in (*_menu_targets(),
+                                    (bpy.types.TOPBAR_MT_window, _draw_window_menu, False)):
         draw = header.draw
         funcs = getattr(draw, "_draw_funcs", None)
         if funcs is None and not draw.__module__.startswith("bl_ui"):
             continue
         if function not in (funcs or ()):
-            header.append(function)
+            (header.prepend if first else header.append)(function)
 
 
 def remove_menus():
     bpy.types.TOPBAR_MT_window.remove(_draw_window_menu)
-    for header, function in _menu_targets():
+    for header, function, _ in _menu_targets():
         header.remove(function)
 
 

@@ -1,7 +1,8 @@
 """M3: プロファイル別の見た目の保持、基準の取り直し、startup.blend の検知と復元 (実物、WSL_REAL=1)。
 
 引数: prep / check / overwrite / menu / restore / after [座標]。同じ WSL_USER_RESOURCES で順に実行する。
-restore の座標は "button=x,y ok=x,y" (選択画面の Restore Startup File… と、確認画面の Restore)。
+restore の座標は "button=x,y ok=x,y" (選択画面の Restore Startup File… と、確認画面の Restore)、
+menu の座標は "item=x,y ok=x,y" (メニューの項目と、確認画面の Restore)。
 """
 import hashlib
 import os
@@ -118,14 +119,25 @@ def scenario():
         d["on_startup"] = "ask"
         L.module("store").save(d)
         L.save_prefs()
-    elif phase == "menu":  # 選択画面を閉じた後も、メニューから戻せる
-        h.key("ESC", 800, 450)
+    elif phase == "menu":  # 選択画面を閉じた後も、左下のメニューから戻せる。その後もう一度上書きする
+        h.key("ESC", 800, 450)  # 選択画面
         yield 1.0
         h.check(L.module("store").summary()["startup_changed"], "Cancel の後もメニューに出す")
         h.key("ESC", 800, 450)  # Splash
         yield 1.0
-        yield from press(1555, 886)
-        h.screenshot("m3_menu_restore")
+        yield from press(14, 12)
+        yield from shot("m3_menu_restore")
+        clicks = {k: tuple(map(int, v.split(","))) for k, v in (a.split("=") for a in h.args()[1:])}
+        if not clicks:
+            return
+        yield from press(*clicks["item"])
+        yield from shot("m3_menu_confirm")
+        yield from press(*clicks["ok"])
+        h.check(startup_hash() == note("original") and not data()["startup_changed"],
+                "メニューから復元できる")
+        bpy.data.objects["Overwritten" if "Overwritten" in bpy.data.objects else "Cube"].name = "Overwritten"
+        bpy.ops.wm.save_homefile()
+        L.save_prefs()
     elif phase == "restore":
         yield from shot("m3_choose_changed")
         h.check(data()["startup_changed"] and "Overwritten" in bpy.data.objects, "上書きを検知する")

@@ -108,8 +108,8 @@ def scenario():
 
     h.window().workspace = spaces["Layout"]
     yield 2.0
-    # メニュー (右上)。位置は m2_menu.png で確認する
-    yield from click(1555, 886)
+    # メニュー (左下)。位置は m2_menu.png で確認する
+    yield from click(14, 12)
     yield 1.0
     h.screenshot("m2_menu")
     h.key("ESC", 800, 450)
