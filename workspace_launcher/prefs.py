@@ -1,7 +1,10 @@
 """Preferences 画面: On Startup、Profile の一覧、アドオンの割当、最後のエラー。"""
+import os
+import time
+
 import bpy
 
-from . import engine, model, store
+from . import engine, model, startup_file, store
 
 _addon_items = []
 
@@ -119,6 +122,30 @@ class WORKSPACELAUNCHER_OT_add_addon(bpy.types.Operator):
         return {"FINISHED"}
 
 
+class WORKSPACELAUNCHER_OT_set_base_look(bpy.types.Operator):
+    bl_idname = "workspace_launcher.set_base_look"
+    bl_label = "Set Current Look as Base"
+    bl_description = "今のテーマと UI 設定を、すべてのプロファイルの基準にします"
+
+    @classmethod
+    def poll(cls, context):
+        return not engine.busy_switching()
+
+    def invoke(self, context, event):
+        return context.window_manager.invoke_props_dialog(self, width=420, confirm_text="Set")
+
+    def draw(self, context):
+        column = self.layout.column()
+        column.label(text="今の見た目を基準にします。")
+        column.label(text="Blender と使用中のプロファイルは、この見た目になります。")
+        column.label(text="ほかのプロファイルは、変えてある項目だけを保ちます。")
+
+    def execute(self, context):
+        engine.set_base_look()
+        self.report({"INFO"}, "Base look updated")
+        return {"FINISHED"}
+
+
 class WorkspaceLauncherPreferences(bpy.types.AddonPreferences):
     bl_idname = __package__
 
@@ -163,6 +190,25 @@ class WorkspaceLauncherPreferences(bpy.types.AddonPreferences):
         row = layout.row()
         row.operator("workspace_launcher.add_profile", icon="ADD")
         row.operator("workspace_launcher.create_profiles")
+
+        layout.separator()
+        layout.label(text="Base Look")
+        layout.operator("workspace_launcher.set_base_look")
+
+        layout.separator()
+        layout.label(text="Startup File")
+        made = startup_file.backups()
+        current = startup_file.digest(startup_file.path())
+        if not made:
+            layout.label(text="No backup yet")
+        for name, digest in reversed(made):
+            saved = os.path.getmtime(os.path.join(startup_file.folder(), name))
+            line = layout.row()
+            line.label(text=time.strftime("%Y-%m-%d %H:%M", time.localtime(saved))
+                       + (" (current)" if digest == current else ""))
+            if digest != current:
+                line.operator("workspace_launcher.restore_startup",
+                              text="Restore Startup File…").backup = name
         if data["error"]:
             layout.label(text=data["error"], icon="ERROR")
 
@@ -174,4 +220,5 @@ class WorkspaceLauncherPreferences(bpy.types.AddonPreferences):
 
 CLASSES = (WORKSPACELAUNCHER_OT_on_startup, WORKSPACELAUNCHER_OT_add_profile,
            WORKSPACELAUNCHER_OT_edit_profile, WORKSPACELAUNCHER_OT_rename_profile,
-           WORKSPACELAUNCHER_OT_add_addon, WorkspaceLauncherPreferences)
+           WORKSPACELAUNCHER_OT_add_addon, WORKSPACELAUNCHER_OT_set_base_look,
+           WorkspaceLauncherPreferences)

@@ -1,4 +1,5 @@
 import importlib
+import os
 
 import bpy  # isort: skip  (addon_utils より先に読み込む)
 import addon_utils
@@ -229,3 +230,39 @@ def test_choice_after_cancelled_initial_is_remembered(wl, ids, monkeypatch):
         engine._tick()
     assert store.load()["last"] == ids["maya"]
     engine.stop()
+
+
+def test_startup_file_backup_and_restore(wl, ids):
+    startup_file = importlib.import_module(LAUNCHER + ".startup_file")
+    data = wl["model"].empty_data()
+    file = startup_file.path()
+
+    def write(text):
+        os.makedirs(os.path.dirname(file), exist_ok=True)
+        with open(file, "w") as f:
+            f.write(text)
+
+    def read():
+        with open(file) as f:
+            return f.read()
+
+    assert not os.path.exists(file)
+    startup_file.check(data)                  # 最初は起動ファイルがない
+    write("mine")
+    assert startup_file.check(data) and data["startup_changed"]
+    assert startup_file.restore(data) and not os.path.exists(file)  # 「なし」に戻す
+    write("mine")
+    data["startup_hash"] = None
+    startup_file.check(data)
+    write("other add-on")
+    assert startup_file.check(data) and data["startup_changed"]
+    assert startup_file.restore(data) and read() == "mine" and not data["startup_changed"]
+    assert any(d == startup_file.digest(file) for _, d in startup_file.backups())
+    overwritten = [n for n, d in startup_file.backups() if d != startup_file.digest(file)][-1]
+    assert startup_file.restore(data, overwritten) and read() == "other add-on"  # 現物は残る
+    for i in range(8):
+        write(f"v{i}")
+        startup_file.check(data)
+    assert len(startup_file.backups()) == startup_file.KEEP
+    assert not startup_file.restore(data, "../x.blend")
+    os.remove(file)

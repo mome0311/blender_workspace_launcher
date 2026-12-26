@@ -2,7 +2,7 @@
 import addon_utils
 import bpy
 
-from . import engine, known, model, store
+from . import engine, known, model, startup_file, store
 
 _items = []  # EnumProperty の文字列は参照を保つ必要がある
 
@@ -47,6 +47,14 @@ def _dialog_window():
     return windows[0]
 
 
+def _check_startup_file(data):
+    try:
+        if startup_file.check(data):
+            store.save(data)
+    except OSError as e:  # 控えが取れなくても起動は続ける
+        print("Workspace Launcher: startup.blend を確認できません:", e)
+
+
 def open_dialog(operator):
     """切替が終わってから、ウィンドウ中央にダイアログを出す。"""
     def show():
@@ -66,6 +74,7 @@ def begin():
     if bpy.app.background:
         return
     data = store.load()
+    _check_startup_file(data)
     if not data["profiles"]:
         # 同じ案内は繰り返さない。以後はメニューの "Set Up Workspace Launcher…" から開ける
         if not bpy.data.filepath and model.announce(data, [m for m, _ in known_addons(data)]):
@@ -102,9 +111,12 @@ class WORKSPACELAUNCHER_OT_choose(bpy.types.Operator):
     always: bpy.props.BoolProperty(
         name="Always Start with This", description="次の起動から、この画面を出さずにこのプロファイルで始めます")
     rows: bpy.props.CollectionProperty(type=WorkspaceLauncherStartRow)
+    startup_changed: bpy.props.BoolProperty(options={"HIDDEN", "SKIP_SAVE"})
 
     def invoke(self, context, event):
         data = store.load()
+        _check_startup_file(data)
+        self.startup_changed = data["startup_changed"] and startup_file.source(data) is not None
         self.rows.clear()
         for profile in (*model.profiles(data), model.find(data, model.BLENDER)):
             row = self.rows.add()
@@ -125,6 +137,10 @@ class WORKSPACELAUNCHER_OT_choose(bpy.types.Operator):
             split.prop_search(row, "workspace", bpy.data, "workspaces", text="")
         column.separator()
         column.prop(self, "always")
+        if self.startup_changed:
+            box = column.box()
+            box.label(text="startup.blend が変更されています", icon="ERROR")
+            box.operator("workspace_launcher.restore_startup", text="Restore Startup File…")
 
     def execute(self, context):
         data = store.load()
@@ -132,6 +148,7 @@ class WORKSPACELAUNCHER_OT_choose(bpy.types.Operator):
             model.set_start_workspace(data, row.profile, row.workspace)
         if self.always:
             data["on_startup"] = self.profile
+        data["startup_changed"] = False  # 知らせたので、次の起動からは出さない
         store.save(data)
         engine.request(self.profile)
         return {"FINISHED"}
@@ -162,4 +179,34 @@ class WORKSPACELAUNCHER_OT_setup(bpy.types.Operator):
         return {"FINISHED"}
 
 
-CLASSES = (WorkspaceLauncherStartRow, WORKSPACELAUNCHER_OT_choose, WORKSPACELAUNCHER_OT_setup)
+class WORKSPACELAUNCHER_OT_restore_startup(bpy.types.Operator):
+    bl_idname = "workspace_launcher.restore_startup"
+    bl_label = "Restore Startup File"
+    bl_description = "startup.blend を控えから戻します。今のファイルも控えに残ります"
+
+    backup: bpy.props.StringProperty(options={"HIDDEN", "SKIP_SAVE"})
+
+    def invoke(self, context, event):
+        return context.window_manager.invoke_props_dialog(self, width=420, confirm_text="Restore")
+
+    def draw(self, context):
+        column = self.layout.column()
+        column.label(text="startup.blend を控えから戻します。")
+        column.label(text="次の起動と File > New から反映されます。")
+
+    def execute(self, context):
+        data = store.load()
+        try:
+            done = startup_file.restore(data, self.backup)
+        except OSError as e:
+            self.report({"ERROR"}, f"Restore failed: {e}")
+            return {"CANCELLED"}
+        if not done:
+            self.report({"WARNING"}, "No backup to restore")
+            return {"CANCELLED"}
+        store.save(data)
+        self.report({"INFO"}, "Startup file restored")
+        return {"FINISHED"}
+
+
+CLASSES = (WORKSPACELAUNCHER_OT_restore_startup, WorkspaceLauncherStartRow, WORKSPACELAUNCHER_OT_choose, WORKSPACELAUNCHER_OT_setup)

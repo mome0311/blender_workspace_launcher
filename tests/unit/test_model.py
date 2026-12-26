@@ -104,3 +104,16 @@ def test_announce_only_new_known_addons():
     assert model.announce(d, ["a"])         # 後から入れた
     assert not model.announce(d, ["a"])     # 閉じた後は繰り返さない
     assert model.announce(d, ["a", "b"])
+
+
+def test_rebase_keeps_other_diffs():
+    d = data()
+    a, b = [p.id for p in model.profiles(d)]
+    d["base"] = {"x": 1, "y": 1}
+    d["blender_appearance"] = {"x": 2}
+    model.set_appearance(d, a, {"x": 3})
+    model.set_appearance(d, b, {"y": 4})
+    d["active"] = a
+    model.rebase(d, {"x": 5, "y": 5})
+    assert d["base"] == {"x": 5, "y": 5} and d["blender_appearance"] == {}
+    assert model.find(d, a).appearance == {} and model.find(d, b).appearance == {"y": 4}

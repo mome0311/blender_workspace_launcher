@@ -34,7 +34,8 @@ def empty_data():
     return {"profiles": [], "active": "", "edits": {}, "owned": {}, "base": {},
             "blender_appearance": {}, "restart": {}, "unapplied": {}, "error": "",
             "on_startup": ASK, "last": "", "auto_switch": True,
-            "blender_start_workspace": "", "setup_done": False, "announced": []}
+            "blender_start_workspace": "", "setup_done": False, "announced": [],
+            "startup_hash": None, "startup_previous": None, "startup_changed": False}
 
 
 def loads(text):
@@ -138,6 +139,16 @@ def summary(data):
         rows.append([profile.id, profile.name, note])
     return {"profiles": rows, "active": data["active"], "error": data["error"],
             "auto_switch": data["auto_switch"]}
+
+
+def rebase(data, look):
+    """今の見た目を基準にする。
+
+    差分はそのまま持ち続ける。使用中のプロファイルと Blender プロファイルは基準と同じになる。
+    """
+    data["base"] = look
+    data["blender_appearance"] = {}
+    set_appearance(data, data["active"] or BLENDER, {})
 
 
 def announce(data, known_modules):

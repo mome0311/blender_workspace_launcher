@@ -50,6 +50,13 @@ def request(profile_id, initial=False, show=True):
     _schedule()
 
 
+def set_base_look():
+    """今の見た目を基準にする。切替中は呼ばない。"""
+    data = store.load()
+    model.rebase(data, appearance.capture())
+    store.save(data)
+
+
 def release_later(addons):
     """operator の中からはアドオンを有効化せず、タイマーから実行する。"""
     _released.extend(addons)
