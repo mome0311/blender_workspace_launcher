@@ -196,16 +196,12 @@ def test_removing_active_profile_restores_blender_look(wl, ids):
     engine.stop()
 
 
-def test_chooser_saves_blender_start_workspace(wl, ids):
-    engine, store, model = wl["engine"], wl["store"], wl["model"]
-    bpy.ops.workspace_launcher.choose(
-        "EXEC_DEFAULT", profile=model.BLENDER,
-        rows=[{"name": "0", "profile": model.BLENDER, "workspace": "Modeling"}])
+def test_start_workspace_for_blender_profile(wl, ids):
+    store, model = wl["store"], wl["model"]
+    bpy.ops.workspace_launcher.start_workspace("EXEC_DEFAULT", profile=model.BLENDER, workspace="Modeling")
     assert model.find(store.load(), model.BLENDER).start_workspace == "Modeling"
-    engine.stop()
-    data = store.load()
-    model.set_start_workspace(data, model.BLENDER, "")
-    store.save(data)
+    bpy.ops.workspace_launcher.start_workspace("EXEC_DEFAULT", profile=model.BLENDER, workspace="-")
+    assert model.find(store.load(), model.BLENDER).start_workspace == ""
 
 
 def test_enter_call_falls_back_without_preferences(wl, ids):

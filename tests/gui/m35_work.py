@@ -1,6 +1,7 @@
 """M3.5 (2): 作業中の画面 (実物、WSL_REAL=1)。
 
 引数 (任意): "x=X y0=Y step=DY" (行の中央の x、最初の行の y、行の間隔)。なければ Maya で開いた画像を撮るだけ。
+明るさは画素で確かめる: python3 check_bright.py 580 out/m35_work_hover_{Maya,Nemo,blender}.png
 """
 import os
 import sys

@@ -1,7 +1,7 @@
 """M3: プロファイル別の見た目の保持、基準の取り直し、startup.blend の検知と復元 (実物、WSL_REAL=1)。
 
 引数: prep / check / overwrite / menu / restore / after [座標]。同じ WSL_USER_RESOURCES で順に実行する。
-restore の座標は "button=x,y ok=x,y" (選択画面の Restore Startup File… と、確認画面の Restore)、
+restore の座標は "button=x,y ok=x,y" (起動時の画面の Restore Startup File… と、確認画面の Restore)、
 menu の座標は "item=x,y ok=x,y" (メニューの項目と、確認画面の Restore)。
 """
 import hashlib

@@ -12,7 +12,7 @@ import launcher as L
 
 
 def scenario():
-    kind, scale, count = h.args()
+    kind, scale, count = h.args()[:3]
     yield 1.0
     L.install(enter=())
     yield from L.started()
@@ -35,9 +35,27 @@ def scenario():
         image.filepath_raw, image.file_format = splash.path(), "PNG"
         image.save()
         bpy.data.images.remove(image)
-        h.check(L.module("screen").show_start(h.window()), "帯を出せる")
+        screen = L.module("screen")
+        screen.show_start(h.window())
+        h.log("帯" if screen._screen.band else "絵もパネル内 (D3)")
     yield 2.0
     h.screenshot(f"m35_center_{kind}_{scale}_{count}")
+    if len(h.args()) > 3:  # 行の座標 x y0 step: 移動した行のスクショだけが明るくなり、押すと始まる
+        x, y0, step = map(int, h.args()[3:6])
+        screen = L.module("screen")
+        for index in range(int(count)):
+            h.window().event_simulate(type="MOUSEMOVE", value="NOTHING", x=x, y=y0 - index * step)
+            yield 1.0
+            h.check(screen._screen.selected == index, f"{index} 行目を強調する")
+            h.screenshot(f"m35_hover_{index}")
+        h.window().event_simulate(type="MOUSEMOVE", value="NOTHING", x=x, y=y0)
+        yield 0.8
+        for value in ("PRESS", "RELEASE"):
+            h.window().event_simulate(type="LEFTMOUSE", value=value, x=x, y=y0)
+            yield 0.3
+        yield 6.0
+        h.check(screen._screen is None, "閉じる")
+        h.check(L.module("store").load()["active"] == L.profile_id("Maya"), "Maya で始まる")
 
 
 h.run(scenario)

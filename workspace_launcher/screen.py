@@ -9,6 +9,8 @@ from . import band, engine, known, model, splash, startup_file, store, thumbs
 
 PANEL = "WORKSPACELAUNCHER_PT_screen"
 START_PANEL = "WORKSPACELAUNCHER_PT_start"
+SIDE_PANEL = "WORKSPACELAUNCHER_PT_side"
+SIDE_WIDTH = 13  # 標準の Splash の横に置くパネルの幅 (単位)
 START_WIDTH = 36  # 起動時のパネルの幅 (単位)
 WIDTH = 17  # パネルの幅 (単位)
 PICTURE = 16.4  # 画像の一辺 (単位)
@@ -19,6 +21,8 @@ PLACE = 0.31  # 作業中の画面で、指定した位置と最初の行の差 
 PANEL_MARGIN = 0.9  # パネルの下地の幅は (単位数 + これ) 単位 (実測)
 START_TOP = 2.03  # 起動時のパネルの上端は、指定した位置のこれだけ上 (単位、実測)
 START_EXTRA = 5.47  # 起動時のパネルの高さは (行数 + これ) 行 (実測)
+PICTURES = 12.4  # 絵もパネルに入れるときに増える高さ
+PICTURES_ROW = 12.27  # そのとき最初の行が上端から下がる量の増分
 
 _screen = None  # 開いている間だけ持つ
 
@@ -31,19 +35,39 @@ def _rows(data):
     return rows
 
 
-def _pictures(rows):
-    """選んでいる行ごとの画像を作る。"""
-    made = thumbs.tiles([(name, shot) for _, name, shot, _ in rows], SIZE, SIZE, 16)
-    pictures = bpy.utils.previews.new()
-    for index in range(len(rows)):
-        picture = pictures.new(str(index))
+class Pictures:
+    """スクショの列の画像。選んでいる行が変わったら、同じアイコンの画素を書き換える。
+
+    ポップアップは外から描き直せない (ui_scale の再代入では draw が呼ばれない) ため、
+    アイコンは差し替えない。
+    """
+
+    def __init__(self, rows, selected):
+        made = thumbs.tiles([(name, shot) for _, name, shot, _ in rows], SIZE, SIZE, 16)
+        self.frames = [thumbs.compose(made, SIZE, SIZE, i).ravel() for i in range(len(rows))]
+        self.previews = bpy.utils.previews.new()
+        picture = self.previews.new("now")
         picture.image_size = (SIZE, SIZE)
-        picture.image_pixels_float.foreach_set(thumbs.compose(made, SIZE, SIZE, index).ravel())
-    return pictures
+        self.select(selected)
+
+    @property
+    def icon_id(self):
+        return self.previews["now"].icon_id
+
+    def select(self, index):
+        self.previews["now"].image_pixels_float.foreach_set(self.frames[index])
+
+    def free(self):
+        bpy.utils.previews.remove(self.previews)
 
 
 class Screen:
     def __init__(self, window, data, start=False):
+        try:  # 開くたびに、起動ファイルの上書きを確かめる
+            if startup_file.check(data):
+                store.save(data)
+        except OSError as e:
+            print("Workspace Launcher: startup.blend を確認できません:", e)
         self.window = window
         self.start = start
         self.rows = _rows(data)
@@ -53,6 +77,9 @@ class Screen:
         self.restore = bool(data["startup_changed"]) and startup_file.source(data) is not None
         self.pictures = None
         self.band = None
+        self.splash = None  # パネル内に並べる絵の左右 (帯が収まらないとき)
+        self.panel = ""  # 開いているパネル
+        self.anchor = 0, 0  # パネルを出すときのポインタの位置
         self.reopen = False  # 閉じたら出し直す
         self.first_y = 0  # 最初の行の中心 (ウィンドウの座標)
         self.center_x = 0  # 行の中央の x
@@ -60,8 +87,11 @@ class Screen:
 
     def free(self):
         if self.pictures:
-            bpy.utils.previews.remove(self.pictures)
+            self.pictures.free()
             self.pictures = None
+        if self.splash:
+            bpy.utils.previews.remove(self.splash)
+            self.splash = None
         if self.band:
             self.band.remove()
             self.band = None
@@ -70,7 +100,8 @@ class Screen:
         self.selected = index
         if self.band:
             self.band.select(index)
-        else:
+        elif self.pictures:
+            self.pictures.select(index)
             engine.redraw()
 
 
@@ -113,75 +144,96 @@ def _track():
     return INTERVAL
 
 
-def _call_panel(window, panel, anchor_x, anchor_y):
+def _call_panel(screen):
     """anchor の位置にパネルを出し、閉じたことを知る見張り役を置く。"""
-    with bpy.context.temp_override(window=window):
-        window.cursor_warp(anchor_x, anchor_y)
+    with bpy.context.temp_override(window=screen.window):
+        screen.window.cursor_warp(*screen.anchor)
         bpy.ops.workspace_launcher.screen_watch("INVOKE_DEFAULT")
-        bpy.ops.wm.call_panel(name=panel, keep_open=False)
+        bpy.ops.wm.call_panel(name=screen.panel, keep_open=False)
 
 
-def _warp_to_row(window):
+def _warp_to_row(screen):
     """今の行にポインタを置く。置かないと New File などの行が強調される。"""
-    window.cursor_warp(_screen.center_x, int(_screen.first_y - _screen.selected * ROW * _unit()))
+    screen.window.cursor_warp(screen.center_x, int(screen.first_y - screen.selected * ROW * _unit()))
 
 
-def _open(window, panel, anchor_x, anchor_y):
-    """anchor の位置にパネルを出し、ポインタを今の行へ動かして見張りを始める。"""
-    _call_panel(window, panel, anchor_x, anchor_y)
-    _warp_to_row(window)
+def _open(screen, panel, x, y):
+    """パネルを出し、ポインタを今の行へ動かして見張りを始める。"""
+    global _screen
+    _screen = screen
+    screen.panel, screen.anchor = panel, (int(x), int(y))
+    bpy.context.window_manager.workspace_launcher_always = False
+    _call_panel(screen)
+    _warp_to_row(screen)
     bpy.app.timers.register(_track, first_interval=INTERVAL, persistent=True)
 
 
-def show(window):
-    """作業中の画面をウィンドウの中央に出す。"""
-    global _screen
+def show(window, start=False):
+    """一覧とスクショの画面を中央に出す。作業中と、起動時に帯も横並びも使えないとき。"""
     close()
-    _screen = Screen(window, store.load())
-    _screen.pictures = _pictures(_screen.rows)
+    screen = Screen(window, store.load(), start)
+    screen.pictures = Pictures(screen.rows, screen.selected)
     unit = _unit()
     x, y = window.width // 2, window.height // 2
     # パネルは開いたときのポインタで位置が決まり、最初の行はそれより PLACE 下に出る
-    below = (len(_screen.rows) - 1) * ROW + (ROW if _screen.restore else 0)
+    below = (len(screen.rows) - 1 + screen.restore + start) * ROW
     anchor = int(y + (below - 16.3) / 2 * unit)
-    _screen.first_y = anchor - PLACE * unit
-    _screen.center_x, _screen.half = x, WIDTH * unit / 2
-    _open(window, PANEL, x, anchor)
+    screen.first_y = anchor - PLACE * unit
+    screen.center_x, screen.half = x, WIDTH * unit / 2
+    _open(screen, PANEL, x, anchor)
 
 
-def start_geometry(window, rows, restore):
-    """起動時の画面の寸法。(指定する位置の y, パネルの幅, 帯の矩形)"""
+def show_beside_splash(window):
+    """標準の Splash を出したまま、右隣に一覧を置く (絵がまだない回)。"""
+    close()
+    screen = Screen(window, store.load(), start=True)
+    unit = _unit()
+    width = (SIDE_WIDTH + PANEL_MARGIN) * unit
+    x = window.width // 2 + splash.width() / 2 + 0.4 * unit + width / 2
+    if x + width / 2 > window.width:  # 右に入らなければ中央に重ねる
+        x = window.width // 2
+    height = (len(screen.rows) + screen.restore + START_EXTRA) * ROW * unit
+    anchor = int(window.height / 2 + height / 2 - START_TOP * unit)
+    screen.first_y, screen.center_x, screen.half = anchor, int(x), width / 2
+    _open(screen, SIDE_PANEL, x, anchor)
+
+
+def _splash_pictures(side):
+    """絵の左右を正方形 2 枚にする (パネルに置ける画像は正方形だけ)。"""
+    whole = thumbs._read(splash.path(), side * 2, side)
+    pictures = bpy.utils.previews.new()
+    for name, part in (("left", whole[:, :side]), ("right", whole[:, side:])):
+        picture = pictures.new(name)
+        picture.image_size = (side, side)
+        picture.image_pixels_float.foreach_set(part.ravel())
+    return pictures
+
+
+def show_start(window):
+    """起動時の画面を出す。絵の帯がエディターに収まらなければ、絵もパネルに入れる。"""
+    close()
+    screen = Screen(window, store.load(), start=True)
     unit = _unit()
     width = int((START_WIDTH + PANEL_MARGIN) * unit)
-    count = max(_new_file_rows(), rows) + (1 if restore else 0)
+    count = max(_new_file_rows(), len(screen.rows)) + screen.restore
     panel = (count + START_EXTRA) * ROW * unit
     height = round(width / 3)
     top = int(window.height / 2 + (panel - height) / 2)  # 帯とパネルを合わせて中央に
     anchor = int(top - START_TOP * unit)
-    return anchor, width, (window.width // 2 - width // 2, top, width, height)
-
-
-def show_start(window):
-    """起動時の画面を出す。帯を出せないときは False。"""
-    global _screen
-    close()
-    if not os.path.exists(splash.path()):
-        return False
-    data = store.load()
-    screen = Screen(window, data, start=True)
-    anchor, width, rect = start_geometry(window, len(screen.rows), screen.restore)
+    rect = (window.width // 2 - width // 2, top, width, height)
     area = band.area_for(window, *rect)
-    if not area or anchor < 0:
-        return False
-    screen.band = band.Band(area, rect, splash.path(), [(name, shot) for _, name, shot, _ in screen.rows],
-                            screen.selected)
+    if area and anchor >= 0:
+        screen.band = band.Band(area, rect, splash.path(),
+                                [(name, shot) for _, name, shot, _ in screen.rows], screen.selected)
+    else:
+        screen.splash = _splash_pictures(SIZE // 2)
+        screen.pictures = Pictures(screen.rows, screen.selected)
+        total = panel + PICTURES * unit
+        anchor = int(window.height / 2 + total / 2 - (START_TOP + PICTURES_ROW) * unit)
     screen.first_y = anchor
-    screen.center_x = rect[0] + width * 5 // 6  # 右の列の中央
+    screen.center_x = window.width // 2 - width // 2 + width * 5 // 6  # 右の列の中央
     screen.half = width / 6
-    _screen = screen
-    bpy.context.window_manager.workspace_launcher_always = False
-    _open(window, START_PANEL, window.width // 2, anchor)
-    return True
+    _open(screen, START_PANEL, window.width // 2, anchor)
 
 
 def _reopen(screen):
@@ -191,12 +243,11 @@ def _reopen(screen):
     def step():
         if screen is not _screen:
             return None
-        x, y = screen.window.width // 2, int(screen.first_y)  # 起動時の画面では指定する位置と同じ
         if next(steps) == 0:
-            screen.window.cursor_warp(x, y)
+            screen.window.cursor_warp(*screen.anchor)
             return 0.05
-        _call_panel(screen.window, START_PANEL, x, y)
-        _warp_to_row(screen.window)
+        _call_panel(screen)
+        _warp_to_row(screen)
         return None
 
     bpy.app.timers.register(step, first_interval=0.01)
@@ -370,6 +421,38 @@ class _Menu:
         self.layout = layout
 
 
+def _draw_rows(layout, width):
+    """Workspace の見出しとプロファイルの行。"""
+    layout.label(text="Workspace")
+    for profile_id, name, _, icon in _screen.rows:
+        note = ""
+        if profile_id == _screen.current:
+            note = "  (Last Used)" if _screen.start else "  (Current)"
+        row(layout, "workspace_launcher.pick", name + note, icon, width).profile = profile_id
+
+
+def _draw_options(layout, width, context):
+    """区切り線の下の項目。"""
+    if _screen.start:
+        checked = context.window_manager.workspace_launcher_always
+        row(layout, "workspace_launcher.toggle_always", "Always Start with This",
+            "CHECKBOX_HLT" if checked else "CHECKBOX_DEHLT", width)
+    layout.operator_context = "INVOKE_DEFAULT"
+    row(layout, "preferences.addon_show", "Launcher Preferences…", "PREFERENCES", width).module = __package__
+    if _screen.restore:
+        row(layout, "workspace_launcher.restore_startup", "Restore Startup File…", "ERROR", width)
+
+
+def _draw_list(layout, width, context):
+    column = layout.column()
+    column.emboss = "PULLDOWN_MENU"
+    _draw_rows(column, width)
+    layout.separator(type="LINE")
+    column = layout.column()
+    column.emboss = "PULLDOWN_MENU"
+    _draw_options(column, width, context)
+
+
 class WORKSPACELAUNCHER_PT_start(bpy.types.Panel):
     """起動時の画面の下半分。左と中央は標準の Splash と同じ描画を使う。"""
     bl_label = "Choose Workspace"
@@ -381,33 +464,32 @@ class WORKSPACELAUNCHER_PT_start(bpy.types.Panel):
     def draw(self, context):
         if not _screen:
             return
-        split = self.layout.split(factor=2 / 3)
+        layout = self.layout
+        if _screen.splash:  # 帯が収まらないときは、絵もパネルに並べる
+            pictures = layout.row(align=True)
+            scale = START_WIDTH / 3
+            pictures.template_icon(_screen.splash["left"].icon_id, scale=scale)
+            pictures.template_icon(_screen.splash["right"].icon_id, scale=scale)
+            pictures.template_icon(_screen.pictures.icon_id, scale=scale)
+        split = layout.split(factor=2 / 3)
         # 2 列を含む描画なので、片方の列の幅を渡す
         _splash_draw()(_Menu(_LeftLayout(split.column(), START_WIDTH / 3)), context)
         column = split.column()
-        right = column.column()
-        right.emboss = "PULLDOWN_MENU"
-        right.label(text="Workspace")
-        for profile_id, name, _, icon in _screen.rows:
-            note = "  (Last Used)" if profile_id == _screen.current else ""
-            row(right, "workspace_launcher.pick", name + note, icon, START_WIDTH / 3).profile = profile_id
+        rows = column.column()
+        rows.emboss = "PULLDOWN_MENU"
+        _draw_rows(rows, START_WIDTH / 3)
         for _ in range(_new_file_rows() - len(_screen.rows)):  # 区切り線の高さをそろえる
-            right.label(text="")
-        right.separator()
-        right.separator(type="LINE")
-        right.separator()
-        checked = context.window_manager.workspace_launcher_always
-        row(right, "workspace_launcher.toggle_always", "Always Start with This",
-            "CHECKBOX_HLT" if checked else "CHECKBOX_DEHLT", START_WIDTH / 3)
-        right.operator_context = "INVOKE_DEFAULT"
-        row(right, "preferences.addon_show", "Launcher Preferences…", "PREFERENCES",
-            START_WIDTH / 3).module = __package__
-        if _screen.restore:
-            row(right, "workspace_launcher.restore_startup", "Restore Startup File…", "ERROR",
-                START_WIDTH / 3)
+            rows.label(text="")
+        rows.separator()
+        rows.separator(type="LINE")
+        rows.separator()
+        options = column.column()
+        options.emboss = "PULLDOWN_MENU"
+        _draw_options(options, START_WIDTH / 3, context)
 
 
 class WORKSPACELAUNCHER_PT_screen(bpy.types.Panel):
+    """一覧とスクショ。作業中と、起動時に帯も横並びも使えないとき。"""
     bl_label = "Choose Workspace"
     bl_space_type = "TOPBAR"
     bl_region_type = "HEADER"
@@ -415,28 +497,28 @@ class WORKSPACELAUNCHER_PT_screen(bpy.types.Panel):
     bl_ui_units_x = WIDTH
 
     def draw(self, context):
-        layout = self.layout
-        if not _screen:
-            return
-        layout.template_icon(_screen.pictures[str(_screen.selected)].icon_id, scale=PICTURE)
-        layout.label(text="Workspace")
-        column = layout.column()
-        column.emboss = "PULLDOWN_MENU"
-        for profile_id, name, _, icon in _screen.rows:
-            note = "  (Current)" if profile_id == _screen.current else ""
-            row(column, "workspace_launcher.pick", name + note, icon).profile = profile_id
-        layout.separator(type="LINE")
-        column = layout.column()
-        column.emboss = "PULLDOWN_MENU"
-        column.operator_context = "INVOKE_DEFAULT"
-        if _screen.restore:
-            row(column, "workspace_launcher.restore_startup", "Restore Startup File…", "ERROR")
-        row(column, "preferences.addon_show", "Launcher Preferences…", "PREFERENCES").module = __package__
+        if _screen:
+            self.layout.template_icon(_screen.pictures.icon_id, scale=PICTURE)
+            _draw_list(self.layout, WIDTH, context)
+
+
+class WORKSPACELAUNCHER_PT_side(bpy.types.Panel):
+    """標準の Splash の横に置く一覧。"""
+    bl_label = "Choose Workspace"
+    bl_space_type = "TOPBAR"
+    bl_region_type = "HEADER"
+    bl_options = {"INSTANCED"}
+    bl_ui_units_x = SIDE_WIDTH
+
+    def draw(self, context):
+        if _screen:
+            _draw_list(self.layout, SIDE_WIDTH, context)
 
 
 CLASSES = (WORKSPACELAUNCHER_OT_toggle_always, WORKSPACELAUNCHER_OT_open_screen, WORKSPACELAUNCHER_OT_screen_watch,
            WORKSPACELAUNCHER_OT_screen_track, WORKSPACELAUNCHER_OT_pick,
-           WORKSPACELAUNCHER_PT_screen, WORKSPACELAUNCHER_PT_start)
+           WORKSPACELAUNCHER_PT_screen, WORKSPACELAUNCHER_PT_start,
+           WORKSPACELAUNCHER_PT_side)
 
 
 @bpy.app.handlers.persistent

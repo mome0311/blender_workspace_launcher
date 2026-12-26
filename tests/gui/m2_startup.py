@@ -1,7 +1,7 @@
 """M2: 起動時の選択と初回設定 (実物、WSL_REAL=1)。引数: prep / first / esc / always / auto / blend。
 
 同じ WSL_USER_RESOURCES で順に実行する。blend は WSL_BLEND を指定する。
-画面の座標は 1600x900 の固定ウィンドウで、中央に出たダイアログのもの。
+画面の座標は 1600x900 の固定ウィンドウで、中央に出たダイアログと一覧の画面のもの。
 """
 import hashlib
 import json
@@ -14,13 +14,11 @@ import bpy
 import harness as h
 import launcher as L
 
-V53 = bpy.app.version >= (5, 3)
-CREATE = (745, 449) if V53 else (735, 411)
-RADIO = {"Maya": (554, 418), "Nemo": (554, 395), "blender": (554, 372)}
-ALWAYS, START = (470, 342), (744, 310)
-if V53:  # 5.3 はダイアログが一回り大きい
-    RADIO = {"Maya": (552, 558), "Nemo": (552, 534), "blender": (552, 511)}
-    ALWAYS, START = (470, 480), (744, 449)
+CREATE = (745, 449) if bpy.app.version >= (5, 3) else (735, 411)
+# 中央の一覧の画面の行 (Xvfb では Splash の絵を撮れないので、起動時もこの画面になる)
+ROWS = ("Maya", "Nemo", "blender")
+FIRST_ROW = {"work": 295, "start": 307}  # 作業中 (初回設定の直後) と起動時
+ALWAYS = (800, 224)
 
 
 def nemo_state():
@@ -76,12 +74,16 @@ def press(x, y):
         yield 0.2
 
 
-def choose(name, always=False):
-    yield from press(*RADIO[name])
-    yield from shot("m2_selected_" + name)
+def choose(name, always=False, screen="start"):
     if always:
         yield from press(*ALWAYS)
-    yield from press(*START)
+        yield 1.0
+    y = FIRST_ROW[screen] - ROWS.index(name) * 23
+    w = h.window()
+    w.event_simulate(type="MOUSEMOVE", value="NOTHING", x=800, y=y)
+    yield 0.8
+    yield from shot("m2_selected_" + name)
+    yield from press(800, y)
     yield 2.0
     yield from settle()
 
@@ -131,7 +133,7 @@ def scenario():
         h.check([p["name"] for p in data()["profiles"]] == ["Maya", "Nemo"], "Maya / Nemo の Profile ができる")
         check_profile("blender", None)
         yield from shot("m2_choose")
-        yield from choose("Maya")
+        yield from choose("Maya", screen="work")
         yield 5.0
         yield from shot("m2_maya")
         check_profile("Maya", "Maya-style")
@@ -156,7 +158,7 @@ def scenario():
         yield from shot("m2_prefs_setup")
         dialog = bpy.context.window_manager.windows[-1]
         h.check(dialog.screen.is_temporary, "Preferences ウィンドウが開いている")
-        for _ in range(2):  # Create、続けて選択画面の Start (Blender のまま)
+        for _ in range(2):  # Create、続けて一覧の画面で Enter (Blender のまま)
             x, y = dialog.width // 2, dialog.height // 2
             for value in ("PRESS", "RELEASE"):
                 dialog.event_simulate(type="RET", value=value, x=x, y=y)
@@ -166,7 +168,7 @@ def scenario():
         h.check([p["name"] for p in data()["profiles"]] == ["Maya", "Nemo"], "Preferences から有効にしても作れる")
         check_profile("blender", None)
     elif phase == "esc":
-        yield from shot("m2_splash")  # Splash と選択画面が同時に出ている
+        yield from shot("m2_splash")  # Splash の上に一覧の画面が出ている
         h.key("ESC", 800, 450)
         yield 3.0
         check_profile("blender", None)

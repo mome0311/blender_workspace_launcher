@@ -6,7 +6,6 @@ import bpy
 
 from . import engine, known, model, screen, splash, startup_file, store
 
-_items = []  # EnumProperty の文字列は参照を保つ必要がある
 
 
 def assigned(data):
@@ -86,19 +85,24 @@ def restore_splash():
         _splash_setting = None
 
 
+def show_at_startup(window):
+    """起動時の画面を、この起動で使える形で出す (設計書 7.1 の表)。"""
+    if _suppressed:
+        screen.show_start(window)
+    elif not bpy.context.preferences.view.show_splash:  # 利用者が Splash を切っている
+        screen.show(window, start=True)
+    elif os.path.exists(splash.path()) or splash.capture(window):
+        screen.show_beside_splash(window)  # 標準の Splash の下に帯は描けない
+    else:
+        screen.show(window, start=True)
+
+
 def open_start():
-    """起動時の画面。初めてで絵がないときは、出ている Splash から保存する。"""
+    """切替が終わってから、起動時の画面を出す。"""
     def show():
         if engine.busy_switching():
             return 0.1
-        window = _dialog_window()
-        shown = not _suppressed and bpy.context.preferences.view.show_splash
-        if shown and not os.path.exists(splash.path()):
-            splash.capture(window)
-        if not (_suppressed and screen.show_start(window)):  # 標準の Splash の下に帯は描けない
-            window.cursor_warp(window.width // 2, window.height // 2)
-            with bpy.context.temp_override(window=window):
-                bpy.ops.workspace_launcher.choose("INVOKE_DEFAULT")
+        show_at_startup(_dialog_window())
         return None
 
     bpy.app.timers.register(show, first_interval=0.1, persistent=True)
@@ -140,69 +144,6 @@ def begin():
         open_start()
 
 
-def _profile_items(self, context):
-    _items.clear()
-    _items.extend((i, name, "") for i, name, _ in store.summary()["profiles"])
-    return _items
-
-
-class WorkspaceLauncherStartRow(bpy.types.PropertyGroup):
-    profile: bpy.props.StringProperty()
-    workspace: bpy.props.StringProperty(name="Start Workspace")
-
-
-class WORKSPACELAUNCHER_OT_choose(bpy.types.Operator):
-    bl_idname = "workspace_launcher.choose"
-    bl_label = "Choose Workspace"
-    bl_description = "作業を始めるプロファイルを選びます"
-
-    profile: bpy.props.EnumProperty(name="Profile", items=_profile_items)
-    always: bpy.props.BoolProperty(
-        name="Always Start with This", description="次の起動から、この画面を出さずにこのプロファイルで始めます")
-    rows: bpy.props.CollectionProperty(type=WorkspaceLauncherStartRow)
-    startup_changed: bpy.props.BoolProperty(options={"HIDDEN", "SKIP_SAVE"})
-
-    def invoke(self, context, event):
-        data = store.load()
-        _check_startup_file(data)
-        self.startup_changed = data["startup_changed"] and startup_file.source(data) is not None
-        self.rows.clear()
-        for profile in (*model.profiles(data), model.find(data, model.BLENDER)):
-            row = self.rows.add()
-            row.profile, row.workspace = profile.id, profile.start_workspace
-        last = data["last"] if model.find(data, data["last"]) else model.BLENDER
-        self.profile = last
-        self.always = False
-        return context.window_manager.invoke_props_dialog(self, width=360, confirm_text="Start")
-
-    def draw(self, context):
-        column = self.layout.column()
-        head = column.split(factor=0.5)
-        head.label(text="Profile")
-        head.label(text="Start Workspace")
-        for row in self.rows:
-            split = column.split(factor=0.5)
-            split.prop_enum(self, "profile", row.profile)
-            split.prop_search(row, "workspace", bpy.data, "workspaces", text="")
-        column.separator()
-        column.prop(self, "always")
-        if self.startup_changed:
-            box = column.box()
-            box.label(text="startup.blend が変更されています", icon="ERROR")
-            box.operator("workspace_launcher.restore_startup", text="Restore Startup File…")
-
-    def execute(self, context):
-        data = store.load()
-        for row in self.rows:
-            model.set_start_workspace(data, row.profile, row.workspace)
-        if self.always:
-            data["on_startup"] = self.profile
-        data["startup_changed"] = False  # 知らせたので、次の起動からは出さない
-        store.save(data)
-        engine.request(self.profile)
-        return {"FINISHED"}
-
-
 class WORKSPACELAUNCHER_OT_setup(bpy.types.Operator):
     bl_idname = "workspace_launcher.setup"
     bl_label = "Set Up Workspace Launcher"
@@ -224,7 +165,7 @@ class WORKSPACELAUNCHER_OT_setup(bpy.types.Operator):
 
     def execute(self, context):
         if create_profiles():
-            open_dialog("choose")
+            open_dialog("open_screen")
         return {"FINISHED"}
 
 
@@ -265,4 +206,4 @@ class WORKSPACELAUNCHER_OT_restore_startup(bpy.types.Operator):
         return {"FINISHED"}
 
 
-CLASSES = (WORKSPACELAUNCHER_OT_restore_startup, WorkspaceLauncherStartRow, WORKSPACELAUNCHER_OT_choose, WORKSPACELAUNCHER_OT_setup)
+CLASSES = (WORKSPACELAUNCHER_OT_restore_startup, WORKSPACELAUNCHER_OT_setup)

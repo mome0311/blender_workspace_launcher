@@ -7,6 +7,7 @@
   close at=X,Y    その位置 (New File の General、Open…) を押すと、帯が残らない
   pick x=X y0=Y step=DY name=NAME [right=DX] [always=X,Y]
                   行を移動して明るくなる行を確かめ、NAME の行を押す
+  nosplash / off  Splash を切って保存し、次の起動で中央の画面になる
 screen.screenshot は Xvfb で黒くなるので、撮影だけ X 側の撮影に差し替える。
 """
 import importlib
@@ -80,6 +81,13 @@ def scenario():
     yield 3.0
     preferences = bpy.context.preferences
     # この後の is_dirty は、本拡張のデータの保存で立つ (抑止とは関係ない)
+    if phase == "off":
+        screen = L.module("screen")._screen
+        h.check(not preferences.view.show_splash and not restored[0][0], "Splash を切った設定は変えない")
+        h.check(screen is not None and screen.panel == L.module("screen").PANEL and screen.band is None,
+                "中央の一覧の画面で選べる")
+        h.screenshot("m35_start_off")
+        return
     h.check(preferences.view.show_splash and restored[0] == (True, False),
             f"show_splash と is_dirty は元のまま {restored}")
     h.check(all("show_splash" not in str(p["appearance"]) for p in data()["profiles"])
@@ -94,6 +102,14 @@ def scenario():
         h.check(size == (splash.width(), splash.width() // 2), f"絵の部分だけ {size}")
         h.check(sorted(os.listdir(splash.folder())) == [os.path.basename(splash.path())],
                 "撮った全体は残さない")
+        h.check(L.module("screen")._screen.panel == L.module("screen").SIDE_PANEL,
+                "初回は Splash の横に一覧を出す")
+        return
+    if phase == "nosplash":
+        h.key("ESC", 800, 450)
+        yield 1.0
+        preferences.view.show_splash = False
+        L.save_prefs()
         return
     screen = L.module("screen")
     h.check(screen._screen is not None and screen._screen.band is not None, "帯とパネルが出る")
