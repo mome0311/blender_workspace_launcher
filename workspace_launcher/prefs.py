@@ -4,6 +4,7 @@ import bpy
 from . import engine, model, startup_file, store
 
 _addon_items = []
+_workspace_items = []
 
 
 def _enabled_addons(self, context):
@@ -119,6 +120,33 @@ class WORKSPACELAUNCHER_OT_add_addon(bpy.types.Operator):
         return {"FINISHED"}
 
 
+def _workspaces(self, context):
+    _workspace_items.clear()
+    _workspace_items.append(("-", "Automatic", "プロファイルに合うワークスペースを開きます"))
+    _workspace_items.extend((w.name, w.name, "") for w in bpy.data.workspaces)
+    return _workspace_items
+
+
+class WORKSPACELAUNCHER_OT_start_workspace(bpy.types.Operator):
+    bl_idname = "workspace_launcher.start_workspace"
+    bl_label = "Start Workspace"
+    bl_description = "このプロファイルに切り替えたときに開くワークスペースを選びます"
+    bl_property = "workspace"
+
+    profile: bpy.props.StringProperty()
+    workspace: bpy.props.EnumProperty(items=_workspaces)
+
+    def invoke(self, context, event):
+        context.window_manager.invoke_search_popup(self)
+        return {"FINISHED"}
+
+    def execute(self, context):
+        data = store.load()
+        model.set_start_workspace(data, self.profile, "" if self.workspace == "-" else self.workspace)
+        store.save(data)
+        return {"FINISHED"}
+
+
 class WORKSPACELAUNCHER_OT_set_base_look(bpy.types.Operator):
     bl_idname = "workspace_launcher.set_base_look"
     bl_label = "Set Current Look as Base"
@@ -163,7 +191,10 @@ class WorkspaceLauncherPreferences(bpy.types.AddonPreferences):
 
         layout.separator()
         layout.label(text="Profiles")
-        self._switch_button(layout, data, model.find(data, model.BLENDER))
+        blender = model.find(data, model.BLENDER)
+        box = layout.box()
+        self._switch_button(box, data, blender)
+        self._start_workspace(box, blender)
         for profile in model.profiles(data):
             box = layout.box()
             head = box.row()
@@ -184,6 +215,7 @@ class WorkspaceLauncherPreferences(bpy.types.AddonPreferences):
                 op = line.operator("workspace_launcher.edit_profile", text="", icon="REMOVE")
                 op.profile, op.action, op.value = profile.id, "remove_addon", addon
             box.operator("workspace_launcher.add_addon", icon="ADD").profile = profile.id
+            self._start_workspace(box, profile)
         row = layout.row()
         row.operator("workspace_launcher.add_profile", icon="ADD")
         row.operator("workspace_launcher.create_profiles")
@@ -208,6 +240,13 @@ class WorkspaceLauncherPreferences(bpy.types.AddonPreferences):
             layout.label(text=data["error"], icon="ERROR")
 
     @staticmethod
+    def _start_workspace(layout, profile):
+        line = layout.row()
+        line.label(text="Start Workspace")
+        line.operator("workspace_launcher.start_workspace",
+                      text=profile.start_workspace or "Automatic").profile = profile.id
+
+    @staticmethod
     def _switch_button(layout, data, profile):
         icon = "CHECKMARK" if profile.id == data["active"] else "BLANK1"
         layout.operator("workspace_launcher.switch", text=profile.name, icon=icon).profile = profile.id
@@ -215,5 +254,6 @@ class WorkspaceLauncherPreferences(bpy.types.AddonPreferences):
 
 CLASSES = (WORKSPACELAUNCHER_OT_on_startup, WORKSPACELAUNCHER_OT_add_profile,
            WORKSPACELAUNCHER_OT_edit_profile, WORKSPACELAUNCHER_OT_rename_profile,
-           WORKSPACELAUNCHER_OT_add_addon, WORKSPACELAUNCHER_OT_set_base_look,
+           WORKSPACELAUNCHER_OT_add_addon, WORKSPACELAUNCHER_OT_start_workspace,
+           WORKSPACELAUNCHER_OT_set_base_look,
            WorkspaceLauncherPreferences)

@@ -95,7 +95,7 @@ class WORKSPACELAUNCHER_MT_profiles(bpy.types.Menu):
 
 def _draw_entry(layout, summary):
     if len(summary["profiles"]) > 1:
-        layout.operator("workspace_launcher.choose", text="Choose Workspace…")
+        layout.operator("workspace_launcher.open_screen", text="Choose Workspace…")
     else:  # Profile がまだない (Blender の行だけ)
         layout.operator("workspace_launcher.setup", text="Set Up Workspace Launcher…")
 

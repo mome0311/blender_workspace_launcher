@@ -2,9 +2,9 @@
 import bpy
 from bpy.app.handlers import persistent
 
-from . import engine, prefs, startup, store, ui, watch
+from . import engine, prefs, screen, startup, store, ui, watch
 
-CLASSES = (*startup.CLASSES, *prefs.CLASSES, *ui.CLASSES)
+CLASSES = (*startup.CLASSES, *screen.CLASSES, *prefs.CLASSES, *ui.CLASSES)
 
 _started = False  # 起動時の整理が済むまで、load_post からの切替はしない
 
@@ -32,6 +32,7 @@ def register():
     _started = False
     for cls in CLASSES:
         bpy.utils.register_class(cls)
+    screen.register()
     ui.add_menus()
     engine.on_switched = ui.add_menus
     engine.on_enter = watch.prime
@@ -41,6 +42,7 @@ def register():
 
 
 def unregister():
+    screen.unregister()
     watch.unregister()
     engine.restore_all()
     engine.stop()
