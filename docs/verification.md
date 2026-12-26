@@ -375,6 +375,8 @@ Blender 5.2.6 / 5.3.1、実物のアドオン、Xvfb 1600x900 での結果です
 
 画像 (前 → 後): [案内が出たメニュー](verification/m4_before_menu.png) → [プロファイルができたメニュー](verification/m4_after_menu.png)。[結果のダイアログ](verification/m4_result.png)。
 
+回帰: L2 は 33 件ずつ通過。M1〜M3 の L3 (`m1_*`、`m2_*`、`v2_keymap.py`) は両版ですべて OK です。M3 と M3.5 の L3 (`m3_look.py`、`m35_*`) は M4 では実行していません。
+
 ### 実物の判定の内訳 (設計担当への相談)
 
 | 状態 | Maya Workflow Kit | Nemo Kit |
