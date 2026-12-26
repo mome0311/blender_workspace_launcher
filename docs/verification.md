@@ -306,7 +306,7 @@ Blender 5.2.6 / 5.3.1、実物のアドオン、Xvfb 1600x900 での結果です
 | 入口はステータスバー左端の同じ位置に 1 つ。狭ければアイコンだけ、`show_statusbar` を切るとトップバー右側 | OK | `m35_entry.py` |
 | 作業中の画面から切り替えられる。使用中の行は閉じるだけ | OK | `m35_work.py` |
 | 閉じる / 行を選ぶ / New File / Recent Files / Open… / 無効化の後に帯・タイマー・描画が残らない | OK。無効化は作業中の画面で確認 | `m35_start.py close/show/pick`、`m35_work.py` |
-| 起動後に `show_splash` と `is_dirty` が元のまま。Splash を切った設定も変わらない | OK | `m35_start.py pick/off` |
+| 起動後に `show_splash` と `is_dirty` が元のまま。Splash を切った設定も変わらない。見た目の差分に `show_splash` が混ざらない | OK | `m35_start.py pick/off` |
 | 絵がない / 帯が収まらない / Splash を切っている場面でも選べる | OK (D2 / D3 / 中央の一覧) | `m35_start.py first/off`、`m35_center.py start 1.5` |
 | `bpy.data.images` に画像が残らない | OK | `m35_start.py`、`m35_work.py` |
 | M1〜M3 の回帰 | OK。L2 は 26 件ずつ | L2、`m1_*`、`m2_*`、`m3_look.py`、`v2_keymap.py` |
@@ -329,5 +329,6 @@ Blender 5.2.6 / 5.3.1、実物のアドオン、Xvfb 1600x900 での結果です
 - Xvfb では `screen.screenshot` が真っ黒になるため、Splash の絵の撮影は X 側の画像に差し替えて確認しました。**実機での撮影は未実施**です。
 - 実機の GPU と高 DPI は未実施です。
 - 帯の絵の部分を押すと、画面が閉じるだけです (Esc と同じ)。
-- 矢印キーでは明るい画像が変わりません (ポインタの位置だけを見るため)。実機では未確認です。
+- 矢印キーで行を動かしたときは未実施です。ポインタの位置だけを見る作りなので、明るい画像は変わらない見込みです。
+- Maya の Welcome との重なりは、画面を閉じてから切り替えるため起きない作りです。画像での確認はしていません。
 - 3D Viewport 以外のエディターに帯が重なる場合は未確認です。
