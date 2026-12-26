@@ -436,3 +436,14 @@ F4 の補足:
 - Look と Startup File Backups の中身、On Startup のプルダウンを開いた状態、警告アイコンは画像で確認していません。
 
 画像 (前 → 後): [今の画面](proposals/prefs_now.png) → [新しい画面](verification/f4_prefs.png)。
+
+## 再レビュー前の全回帰 (M4-r1 と F1〜F4)
+
+5.2.6 / 5.3.1、Xvfb 1600x900。**実機 (Windows) では未確認**です。
+
+| 対象のツリー | 通した試験 | 結果 |
+|---|---|---|
+| `af836cd` (F4 の前) | L2、`m35_*` (`m35_start` / `m35_work` / `m35_entry` / `m35_center`)、`m3_look.py`、M1・M2 の画面操作、`m4_guide` / `m4_real`、`field1.py` | 両版の `m2_prefs.py` の並べ替えだけ失敗。ほかは成功。失敗の原因は調べていません (この画面は F4 で作り直し、試験も書き直しました) |
+| `4e690a6` (F4 の後) | L2 (35 passed)、M1・M2 の画面操作 (新しい `m2_prefs.py` を含む)、`m4_guide` / `m4_real`、`field1.py` | 両版で成功 |
+
+`m35_*` と `m3_look.py` は F4 の後には通し直していません。`af836cd` から `4e690a6` までの変更は Preferences の画面が中心です。
