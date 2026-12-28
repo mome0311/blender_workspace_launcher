@@ -29,6 +29,13 @@ def config_dir(profile_id):
     return bpy.utils.extension_path_user(__package__, path=f"isolated/{profile_id}", create=True)
 
 
+def _copy_config(source, dest):
+    shutil.rmtree(dest, ignore_errors=True)
+    if os.path.isdir(source):
+        shutil.copytree(source, dest, dirs_exist_ok=True)
+    os.makedirs(dest, exist_ok=True)
+
+
 def child_data(data, profile_id):
     """分離起動した側のデータ。選択画面を出さず、指定のプロファイルで始める。
 
@@ -49,18 +56,19 @@ def prepare(profile_id):
     if not bpy.app.binary_path:
         raise Error("Blender executable not found")
     source, dest = source_config(), config_dir(profile_id)
-    shutil.rmtree(dest, ignore_errors=True)
-    if os.path.isdir(source):
-        shutil.copytree(source, dest, dirs_exist_ok=True)
-    os.makedirs(dest, exist_ok=True)
     enabled = bpy.context.preferences.addons.keys()
     spec = {"package": __package__, "config": dest,
             "data": child_data(data, profile_id),
             "enable": [a for a in target.addons if a in enabled],
             "disable": [a for a in model.managed(data) if a not in target.addons]}
     spec_path = os.path.join(dest, "workspace_launcher_isolated.json")
-    with open(spec_path, "w", encoding="utf-8") as f:
-        json.dump(spec, f)
+    try:
+        _copy_config(source, dest)
+        with open(spec_path, "w", encoding="utf-8") as f:
+            json.dump(spec, f)
+    except OSError as e:  # shutil.Error も含む
+        print("Workspace Launcher: 設定を写せません:", e)
+        raise Error("Could not copy the settings. See the system console") from e
     command = [bpy.app.binary_path, "--background", "--python-exit-code", "1",
                "--python", PREPARE, "--", spec_path]
     try:

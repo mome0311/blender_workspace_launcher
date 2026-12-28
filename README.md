@@ -40,13 +40,13 @@
 - 一度も保存していないファイルで Blender に戻ると、Maya のワークスペースのタブが消えることがあります (シーンは残ります)。
 - 外れていたアドオンを Analyze すると、そのアドオンが作ったワークスペースが残ることがあります。
 - 横幅 1600px、表示倍率 1.0 では、Maya の画面右下の履歴ボタンが隠れます。
-- "Open in New Blender" で起動した側の設定の変更 (Preferences、起動ファイル、最近使ったファイル) は、元の Blender には反映されません。起動するたびに、元の設定から作り直します。起動の準備に数秒かかります。
+- "Open in New Blender" で起動した側の設定の変更 (Preferences、起動ファイル、最近使ったファイル) は、元の Blender には反映されません。起動するたびに、元の設定から作り直します。同じプロファイルを 2 つ開いたときも作り直すため、先に開いた側で保存した設定は消えます。起動の準備に数秒かかります。
 - "Open in New Blender" では、まだ一度もワークスペースを作っていないプロファイルは、アドオンの確認画面が出ます。
 
 ## 開発
 
 - 試験: `tests/run_l2.sh` (L1 / L2)、`tests/gui/run.sh <シナリオ>` (L3、Xvfb)。結果は `docs/verification.md` にあります。
-- zip の作成: `blender --command extension build --source-dir workspace_launcher --output-dir dist`
+- zip の作成: `LICENSE` を `workspace_launcher/` にコピーしてから `blender --command extension build --source-dir workspace_launcher --output-dir dist` (作成後にコピーは消す)
 - 設計: `docs/design.md`、`docs/milestones.md`
 
-ライセンス: GPL-3.0-or-later
+ライセンス: GPL-3.0-or-later ([LICENSE](LICENSE))

@@ -463,3 +463,15 @@ def test_isolated_data_starts_in_the_profile(wl):
     assert model.startup_target(child, "", None) == (profile.id, False, True)
     assert child["active"] == model.BLENDER and child["edits"] == data["edits"]
     assert data["active"] == profile.id
+
+
+def test_isolated_copy_failure_is_a_short_error(wl, ids, monkeypatch):
+    isolated = importlib.import_module(LAUNCHER + ".isolated")
+
+    def fail(source, dest):
+        raise PermissionError("in use")
+
+    monkeypatch.setattr(isolated, "_copy_config", fail)
+    monkeypatch.setattr(isolated.bpy, "app", type("A", (), {"binary_path": "blender"})())
+    with pytest.raises(isolated.Error, match="Could not copy"):
+        isolated.prepare(ids["maya"])
