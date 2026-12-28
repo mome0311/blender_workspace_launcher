@@ -469,3 +469,9 @@ F4 の補足:
 
 - メニューの項目の座標は 21px 上にずれます (`m35_entry.py blender=60,190 maya=60,169 nemo=60,148`、`m1_setup.py ... 169 / 190 / 148`、`m4_guide.py row=83,147`)。
 - `m3_look.py restore` の座標は、一覧が中央にあるときの値を渡します (5.2 は `button=700,194 ok=636,108`、5.3 は `button=700,194 ok=644,194`)。右に出たときのずれは試験側で足します。
+
+## 0.1.0 の配布物
+
+- ユーザーの指示で、Windows の "Open in New Blender" の確認を待たずに `main` へ反映しました。この機能は実機で**未確認**です。
+- `LICENSE` の追加、M5 レビューの P3-2・P3-3 の後、L2 (38 passed)、`m5_isolated.py`、`m1_roundtrip.py`、`m2_startup.py` (prep / first / esc / always / auto) を、`dist/workspace_launcher-0.1.0.zip` をインストールして 5.2.6 / 5.3.1 で実行し、成功しました。`MESA_SHADER_CACHE_DISABLE=true` を付けています。
+- sha256: `248c238105282688d2d33583ee8943afb87a858ae290add72cb33a42320a9265`
