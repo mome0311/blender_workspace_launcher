@@ -104,7 +104,7 @@ def scenario():
 
     # 左下のメニューの "Choose Workspace…" から開く
     yield from press(14, 12)
-    yield from press(100, 99)
+    yield from press(100, 120)
     h.check(left_behind() == (True, True), "左下のメニューから開ける")
     h.key("ESC", x, rows["Maya"])
     yield 1.0

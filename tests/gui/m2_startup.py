@@ -74,16 +74,23 @@ def press(x, y):
         yield 0.2
 
 
+def list_x():
+    """一覧の中央。起動時に Splash を撮れないと、Splash の右に出る。"""
+    shown = L.module("screen")._screen
+    return int(shown.center_x) if shown else 800
+
+
 def choose(name, always=False, screen="start"):
     if always:
-        yield from press(*ALWAYS)
+        yield from press(list_x() + ALWAYS[0] - 800, ALWAYS[1])
         yield 1.0
     y = FIRST_ROW[screen] - ROWS.index(name) * 23
+    x = list_x()
     w = h.window()
-    w.event_simulate(type="MOUSEMOVE", value="NOTHING", x=800, y=y)
+    w.event_simulate(type="MOUSEMOVE", value="NOTHING", x=x, y=y)
     yield 0.8
     yield from shot("m2_selected_" + name)
-    yield from press(800, y)
+    yield from press(x, y)
     yield 2.0
     yield from settle()
 

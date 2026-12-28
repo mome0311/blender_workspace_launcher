@@ -144,7 +144,10 @@ def scenario():
         clicks = {k: tuple(map(int, v.split(","))) for k, v in (a.split("=") for a in h.args()[1:])}
         if not clicks:
             return
-        yield from press(*clicks["button"])
+        # 座標は一覧が中央にあるときの値。Splash の右に出たときは、その分ずらす
+        x, y = clicks["button"]
+        shown = L.module("screen")._screen
+        yield from press(x + (int(shown.center_x) - 800 if shown else 0), y)
         yield from shot("m3_restore_confirm")
         yield from press(*clicks["ok"])
         h.check(startup_hash() == note("original"), "元の startup.blend に戻る")
