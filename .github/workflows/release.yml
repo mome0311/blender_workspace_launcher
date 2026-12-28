@@ -1,0 +1,53 @@
+# main への push で、blender_manifest.toml の版のタグがまだ無ければ、zip を付けて公開する。
+name: Release
+
+on:
+  push:
+    branches: [main]
+
+permissions:
+  contents: write
+
+concurrency:
+  group: release
+  cancel-in-progress: false
+
+jobs:
+  release:
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@v4
+
+      - name: Read the version
+        id: version
+        run: |
+          version=$(python3 -c 'import tomllib; print(tomllib.load(open("workspace_launcher/blender_manifest.toml","rb"))["version"])')
+          echo "version=$version" >> "$GITHUB_OUTPUT"
+          status=0
+          git ls-remote --exit-code --tags origin "refs/tags/v$version" || status=$?
+          case $status in
+            0) echo "v$version は公開済みのため、何もしません"; echo "new=false" >> "$GITHUB_OUTPUT" ;;
+            2) echo "new=true" >> "$GITHUB_OUTPUT" ;;
+            *) exit $status ;;
+          esac
+
+      - name: Build and publish
+        if: steps.version.outputs.new == 'true'
+        env:
+          GH_TOKEN: ${{ github.token }}
+          VERSION: ${{ steps.version.outputs.version }}
+        run: |
+          notes="docs/RELEASE_v$VERSION.md"
+          if [ ! -f "$notes" ]; then
+            echo "::error::$notes がありません。版を上げるときは本文も追加してください"
+            exit 1
+          fi
+          zip=$(python3 tools/build_zip.py "$RUNNER_TEMP/dist")
+          {
+            cat "$notes"
+            echo
+            echo "sha256 ($(basename "$zip")):"
+            sha256sum "$zip" | cut -d' ' -f1
+          } > "$RUNNER_TEMP/notes.md"
+          gh release create "v$VERSION" "$zip" --target "$GITHUB_SHA" --latest \
+            --title "Workspace Launcher $VERSION" --notes-file "$RUNNER_TEMP/notes.md"

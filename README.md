@@ -46,7 +46,8 @@
 ## 開発
 
 - 試験: `tests/run_l2.sh` (L1 / L2)、`tests/gui/run.sh <シナリオ>` (L3、Xvfb)。結果は `docs/verification.md` にあります。
-- zip の作成: `LICENSE` を `workspace_launcher/` にコピーしてから `blender --command extension build --source-dir workspace_launcher --output-dir dist` (作成後にコピーは消す)
+- zip の作成: `python3 tools/build_zip.py dist`
+- リリース: `main` への push で GitHub Actions (`.github/workflows/release.yml`) が動きます。`blender_manifest.toml` の版のタグがまだ無ければ、zip を付けて公開します。版を上げるときは `docs/RELEASE_v<版>.md` も追加してください。
 - 設計: `docs/design.md`、`docs/milestones.md`
 
 ライセンス: GPL-3.0-or-later ([LICENSE](LICENSE))
