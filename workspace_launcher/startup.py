@@ -94,10 +94,10 @@ def show_at_startup(window, launching):
         screen.show_start(window)
     elif not launching or not bpy.context.preferences.view.show_splash:  # Splash が出ていない
         screen.show(window, start=True)
-    elif os.path.exists(splash.path()) or splash.capture(window):
-        screen.show_beside_splash(window)  # 標準の Splash の下に帯は描けない
     else:
-        screen.show(window, start=True)
+        if not os.path.exists(splash.path()):
+            splash.capture(window)  # 撮れなくても、Splash は出ているので横に出す
+        screen.show_beside_splash(window)  # 標準の Splash の下に帯は描けない
 
 
 def open_start(launching):

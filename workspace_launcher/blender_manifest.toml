@@ -9,4 +9,4 @@ blender_version_min = "5.2.0"
 license = ["SPDX:GPL-3.0-or-later"]
 
 [permissions]
-files = "Store per-profile settings and startup file backups"
+files = "Store profile settings, backups and isolated configs"

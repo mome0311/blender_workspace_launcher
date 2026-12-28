@@ -4,6 +4,7 @@
 # WSL_USER_RESOURCES を指定すると同じ設定を使い回す (再起動をまたぐ確認用)。
 # 本拡張は bl_ext.user_default.workspace_launcher として配置する。Blender は BLENDER で指定 (既定 5.2)。
 # WSL_BLEND を指定すると、その .blend を開いて起動する。
+# WSL_ZIP を指定すると、作業中のツリーではなく zip をインストールする。
 # WSL_REAL=1 で実物 (fetch_addons.sh の取得物) を bl_ext.user_default.* として配置する。
 set -euo pipefail
 ROOT="$(cd "$(dirname "$0")/../.." && pwd)"
@@ -19,7 +20,11 @@ mkdir -p "$RES/scripts/addons" "$ROOT/tests/gui/out"
 cp -r "$ROOT"/tests/fixtures/addons/. "$RES/scripts/addons/"
 mkdir -p "$RES/extensions/user_default"
 rm -rf "$RES/extensions/user_default/workspace_launcher"
-cp -r "$ROOT/workspace_launcher" "$RES/extensions/user_default/"
+if [ -n "${WSL_ZIP:-}" ]; then  # 配布する zip を、Blender のインストール機能で入れる
+  BLENDER_USER_RESOURCES="$RES" "$BLENDER" --command extension install-file -r user_default "$(realpath "$WSL_ZIP")" >/dev/null
+else
+  cp -r "$ROOT/workspace_launcher" "$RES/extensions/user_default/"
+fi
 if [ "${WSL_REAL:-}" = 1 ]; then
   SRC="${WSL_TOOLS_DIR:-$ROOT/.tools}/addons/src"
   EXT="$RES/extensions/user_default"

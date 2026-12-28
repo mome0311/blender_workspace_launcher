@@ -423,3 +423,43 @@ def test_known_addon_is_reported(wl):
         assert len(reasons) == 1 and "Plain" in reasons[0]
     finally:
         known.KNOWN.clear()
+
+
+def test_new_header_is_not_a_replacement(wl):
+    """自分用のヘッダーを足すだけのアドオンは作り替えにしない。既にあるクラスへ足した属性は数える。"""
+    footprint = wl["footprint"]
+    before = footprint.chrome()
+
+    class WLX_HT_extra(bpy.types.Header):
+        bl_space_type = "VIEW_3D"
+
+        def draw(self, context):
+            pass
+
+    bpy.utils.register_class(WLX_HT_extra)
+    try:
+        assert footprint.replaced(before, footprint.chrome()) == []
+    finally:
+        bpy.utils.unregister_class(WLX_HT_extra)
+    added = "VIEW3D_PT_tools_active.tools_from_context"
+    del before[added]   # 属性がまだなかったクラスに足された場合と同じ
+    cls = bpy.types.VIEW3D_PT_tools_active
+    original = cls.__dict__["tools_from_context"]
+    cls.tools_from_context = classmethod(lambda c, context, mode=None: None)
+    try:
+        assert footprint.replaced(before, footprint.chrome()) == [added]
+    finally:
+        cls.tools_from_context = original
+
+
+def test_isolated_data_starts_in_the_profile(wl):
+    model = wl["model"]
+    isolated = importlib.import_module(LAUNCHER + ".isolated")
+    data = model.empty_data()
+    profile = model.new_profile("Maya", [MAYA])
+    model.add_profile(data, profile)
+    data.update(active=profile.id, edits={MAYA: [{"kind": "add"}]})
+    child = isolated.child_data(data, profile.id)
+    assert model.startup_target(child, "", None) == (profile.id, False, True)
+    assert child["active"] == model.BLENDER and child["edits"] == data["edits"]
+    assert data["active"] == profile.id

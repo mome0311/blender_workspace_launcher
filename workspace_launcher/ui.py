@@ -68,6 +68,15 @@ class WORKSPACELAUNCHER_MT_assign(bpy.types.Menu):
                 "workspace_launcher.assign", text=name, icon=icon).profile = profile_id
 
 
+class WORKSPACELAUNCHER_MT_isolated(bpy.types.Menu):
+    bl_label = "Open in New Blender"
+
+    def draw(self, context):
+        for profile_id, name, _ in store.summary()["profiles"]:
+            self.layout.operator(
+                "workspace_launcher.open_isolated", text=name).profile = profile_id
+
+
 class WORKSPACELAUNCHER_MT_profiles(bpy.types.Menu):
     bl_label = "Workspace Launcher"
 
@@ -81,6 +90,7 @@ class WORKSPACELAUNCHER_MT_profiles(bpy.types.Menu):
         layout.separator()
         _draw_entry(layout, summary)
         layout.menu("WORKSPACELAUNCHER_MT_assign")
+        layout.menu("WORKSPACELAUNCHER_MT_isolated")
         layout.operator("workspace_launcher.auto_switch",
                         icon="CHECKBOX_HLT" if summary.get("auto_switch", True) else "CHECKBOX_DEHLT")
         if analyze.new_addons(summary.get("seen")):  # 案内 (設計書 9 章)
@@ -158,4 +168,5 @@ def remove_menus():
 
 CLASSES = (WORKSPACELAUNCHER_OT_switch, WORKSPACELAUNCHER_OT_create_profiles,
            WORKSPACELAUNCHER_OT_assign, WORKSPACELAUNCHER_OT_auto_switch,
+           WORKSPACELAUNCHER_MT_isolated,
            WORKSPACELAUNCHER_MT_assign, WORKSPACELAUNCHER_MT_profiles)

@@ -2,9 +2,10 @@
 import bpy
 from bpy.app.handlers import persistent
 
-from . import analyze, engine, prefs, screen, startup, store, ui, watch
+from . import analyze, engine, isolated, prefs, screen, startup, store, ui, watch
 
-CLASSES = (*startup.CLASSES, *screen.CLASSES, *prefs.CLASSES, *analyze.CLASSES, *ui.CLASSES)
+CLASSES = (*startup.CLASSES, *screen.CLASSES, *prefs.CLASSES, *analyze.CLASSES,
+           *isolated.CLASSES, *ui.CLASSES)
 
 _started = False  # 起動時の整理が済むまで、load_post からの切替はしない
 _launching = False  # Blender の起動中に有効になった

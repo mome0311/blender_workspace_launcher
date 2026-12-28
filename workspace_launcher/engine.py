@@ -380,7 +380,9 @@ def _make_way_back(target):
         others = [a for a in model.managed(data) if a != addon and is_loaded(a)]
         order = list(bpy.context.preferences.addons.keys())
         others.sort(key=lambda a: order.index(a) if a in order else len(order), reverse=True)
-        _capture(data, others)
+        _capture(data, [*others, addon])
+        # 戻る操作はキーを書き換えることがある。後の記録で、今の記録を上書きしない
+        _trusted.discard(addon)
         store.save(data)
         for other in others:
             _disable(data, other)

@@ -67,6 +67,11 @@ def replaced(before, after):
     """
     out = []
     for name in {*before, *after}:
+        if name not in before:
+            # 自分用の新しいヘッダーは作り替えではない。既にあるクラスに足した属性は数える
+            owner, _, attribute = name.partition(".")
+            if attribute != "tools_from_context" or owner not in before:
+                continue
         old, old_funcs = before.get(name, (None, []))
         new, new_funcs = after.get(name, (None, []))
         if any(fn not in new_funcs for fn in old_funcs) or (
