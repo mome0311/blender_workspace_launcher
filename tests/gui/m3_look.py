@@ -145,11 +145,13 @@ def scenario():
         if not clicks:
             return
         # 座標は一覧が中央にあるときの値。Splash の右に出たときは、その分ずらす
-        x, y = clicks["button"]
         shown = L.module("screen")._screen
-        yield from press(x + (int(shown.center_x) - 800 if shown else 0), y)
+        shift = int(shown.center_x) - 800 if shown else 0   # 確認画面もポインタに付いて動く
+        x, y = clicks["button"]
+        yield from press(x + shift, y)
         yield from shot("m3_restore_confirm")
-        yield from press(*clicks["ok"])
+        x, y = clicks["ok"]
+        yield from press(x + shift, y)
         h.check(startup_hash() == note("original"), "元の startup.blend に戻る")
         startup_file = L.module("startup_file")
         h.check(len(startup_file.backups()) >= 2, f"復元前の現物も残る ({len(startup_file.backups())} 件)")

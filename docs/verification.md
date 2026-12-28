@@ -447,3 +447,25 @@ F4 の補足:
 | `4e690a6` (F4 の後) | L2 (35 passed)、M1・M2 の画面操作 (新しい `m2_prefs.py` を含む)、`m4_guide` / `m4_real`、`field1.py` | 両版で成功 |
 
 `m35_*` と `m3_look.py` は F4 の後には通し直していません。`af836cd` から `4e690a6` までの変更は Preferences の画面が中心です。
+
+## M5 分離起動と配布
+
+5.2.6 / 5.3.1、実物のアドオン、Xvfb 1600x900。**実機 (Windows) では未確認**です。
+
+| 項目 | 内容 | 確認 |
+|---|---|---|
+| Open in New Blender | 設定フォルダーを拡張の `isolated/<id>/` に写し、background の Blender で対象外の Managed を外して保存してから起動する (`isolated.py`, `isolated_prepare.py`)。保存していない本拡張のデータも渡す | `m5_isolated.py Maya / Nemo / blender`: 元の `userpref.blend` のハッシュが変わらない、対象の Managed だけを読み込む、選択画面を出さない |
+| README | 日本語。milestones の項目と、M4 レビュー 2 回目の制限 3 点 | — |
+| zip | `blender --command extension build` / `validate` | `WSL_ZIP` で zip をインストールして M1・M2 の画面操作が通る |
+| P3-1 | 前になかったヘッダーは作り替えに数えない | L2 `test_new_header_is_not_a_replacement` |
+| P3-2 | 戻る操作の前に、そのアドオンのキー変更も記録し、後で空に書き換えない | 専用の試験はなし。`field1.py` は成功 |
+| P3-3 | Splash を撮れなくても一覧は右に出す | `m2_startup.py`、`m3_look.py restore` (この環境では撮影が黒になり、この分岐を通る) |
+
+画像: [メニュー](verification/m5_menu.png)、[分離起動した Maya](verification/m5_child_maya.png)。
+
+### 全回帰
+
+`7ef1df3` で L2 (37 passed)、M1〜M4 の画面操作、`field1.py`、`m5_isolated.py` を実行しました。最初の実行では、固定のクリック座標を使う試験が両版で失敗しました。メニューが 1 行増えたことと、P3-3 で一覧が Splash の右に出るようになったことが原因です。試験の座標を直して通し直し、すべて成功しました。
+
+- メニューの項目の座標は 21px 上にずれます (`m35_entry.py blender=60,190 maya=60,169 nemo=60,148`、`m1_setup.py ... 169 / 190 / 148`、`m4_guide.py row=83,147`)。
+- `m3_look.py restore` の座標は、一覧が中央にあるときの値を渡します (5.2 は `button=700,194 ok=636,108`、5.3 は `button=700,194 ok=644,194`)。右に出たときのずれは試験側で足します。
